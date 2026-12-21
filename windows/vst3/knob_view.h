@@ -184,7 +184,7 @@ class KnobView : public Steinberg::CPluginView, public Steinberg::IPlugViewConte
         centre.SetAlignment(StringAlignmentCenter);
         centre.SetLineAlignment(StringAlignmentCenter);
 
-        g.DrawString(L"VERDANDI", -1, &title, PointF(16, 8), &ink);
+        g.DrawString(L"SOFTNORNS", -1, &title, PointF(16, 8), &ink);
 
         const unsigned margins[NB_N_MARGINS] = NB_MARGINS;
         int i = (int)lrint(controller_->getParamNormalized(buffer_) * (NB_N_MARGINS - 1));

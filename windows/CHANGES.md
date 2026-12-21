@@ -1,7 +1,10 @@
-# Windows port: what was done, step by step
+# SoftNorns (Windows port): what was done, step by step
 
 Work log for the `windows-port` branch, on top of Verdandi 0.1.11 (the macOS port of norns).
 Building is described in `README.md`, setting up and using it in `SETUP.md`.
+
+The app, launcher and plugin are named **SoftNorns** (renamed from Verdandi 2026-12-21). Folder
+names, plugin IDs and internal identifiers keep the old name. Older entries say Verdandi.
 
 ## 1. Getting norns to run
 - matron, crone and ws-wrapper build with MSYS2 UCRT64 (clang, CMake, Ninja).
@@ -52,5 +55,4 @@ These are third-party downloads that live beside the repository:
 ## Not yet verified or done
 - `make-package.sh` has not been run since the add-ons and last fixes, and does not yet include
   `../deps-win/audiowaveform`.
-- The screen refresh fix and one-press menu keys have not been confirmed in use.
-- paracosms waveforms have not been confirmed in the running app.
+- The screen refresh fix has not been confirmed in use.

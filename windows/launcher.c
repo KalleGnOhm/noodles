@@ -1,7 +1,7 @@
 /*
- * "Start Verdandi.exe": double-click instead of typing the run.ps1 command. it lives in the
+ * "Start SoftNorns.exe": double-click instead of typing the run.ps1 command. it lives in the
  * folder that holds the repository (verdandi\). the soundcard and sample rate are in
- * verdandi-device.txt beside it, which choose-device.ps1 writes: on the first start, and when a
+ * softnorns-device.txt beside it, which choose-device.ps1 writes: on the first start, and when a
  * key is pressed in the first seconds of a later one. arguments go on to run.ps1 and replace
  * that. closing this window stops everything that was started.
  */
@@ -76,7 +76,7 @@ int wmain(int argc, wchar_t **argv) {
     } else {
         wchar_t path[MAX_PATH + 64], rate[32] = L"", extra[32] = L"";
         int buffer = 256, output_only = 0;
-        swprintf(path, MAX_PATH + 64, L"%ls\\verdandi-device.txt", dir);
+        swprintf(path, MAX_PATH + 64, L"%ls\\softnorns-device.txt", dir);
         int choose = GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES;
         for (int again = 0; again < 2; again++) {
             if (choose) {
@@ -136,8 +136,8 @@ int wmain(int argc, wchar_t **argv) {
     SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limit, sizeof(limit));
     AssignProcessToJobObject(job, GetCurrentProcess());
 
-    SetConsoleTitleW(L"Verdandi");
-    wprintf(L"starting Verdandi%ls%ls ...\nto stop, close the norns window or this one.\n\n",
+    SetConsoleTitleW(L"SoftNorns");
+    wprintf(L"starting SoftNorns%ls%ls ...\nto stop, close the norns window or this one.\n\n",
             device[0] ? L" on " : L"", device);
-    return run(cmd, dir) ? fail(L"Verdandi did not run, see the message above.") : 0;
+    return run(cmd, dir) ? fail(L"SoftNorns did not run, see the message above.") : 0;
 }

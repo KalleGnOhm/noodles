@@ -315,7 +315,7 @@ static void open_grid(void) {
     if (SDL_GetDisplayUsableBounds(SDL_GetWindowDisplayIndex(the_window), &area) == 0 && at + h > area.y + area.h) {
         at = area.y + area.h - h > area.y + 32 ? area.y + area.h - h : area.y + 32;
     }
-    grid_window = SDL_CreateWindow("grid", x + (mw - w) / 2, at, w, h, SDL_WINDOW_RESIZABLE);
+    grid_window = SDL_CreateWindow("SoftNorns grid", x + (mw - w) / 2, at, w, h, SDL_WINDOW_RESIZABLE);
     if (!grid_window) {
         fprintf(stderr, "window: virtual grid: %s\n", SDL_GetError());
         return;
@@ -623,7 +623,7 @@ void sdl_bridge_run(void) {
         if (ev.type == create_event) {
             int w, h;
             skin_units(&w, &h);
-            SDL_Window *win = SDL_CreateWindow((const char *)ev.user.data1, SDL_WINDOWPOS_CENTERED,
+            SDL_Window *win = SDL_CreateWindow("SoftNorns", SDL_WINDOWPOS_CENTERED,
                                                SDL_WINDOWPOS_CENTERED, w, h, SDL_WINDOW_RESIZABLE);
             pthread_mutex_lock(&lock);
             the_window = created = win;

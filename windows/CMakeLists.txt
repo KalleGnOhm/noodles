@@ -53,6 +53,7 @@ add_executable(Verdandi
   ${MAC}/vgrid_proto.c ${MAC}/vgrid_skin.c ${W}/vgrid_win.c
   ${W}/main.cc ${W}/sdl_window.cc ${W}/sidecar_win.cc ${W}/stat_win.cc ${W}/devices_null.cc ${W}/glob.c ${W}/device_monitor_win.cc)
 # the Windows stand-in headers come first
+set_target_properties(Verdandi PROPERTIES OUTPUT_NAME SoftNorns)
 target_include_directories(Verdandi PRIVATE
   ${W}/include ${MAC}/include ${MAC} ${M}
   ${T}/concurrentqueue ${T}/readerwriterqueue ${R}/crone ${R}/crone/src ${R}/crone/faust
@@ -103,12 +104,12 @@ if(EXISTS ${VST3_SDK}/public.sdk/source/vst/vstsinglecomponenteffect.cpp)
   target_link_libraries(vst3 PRIVATE ws2_32 ole32 winmm gdiplus)
   # all of the runtime inside: the DAW has no MSYS2 on its path
   target_link_options(vst3 PRIVATE -static)
-  set_target_properties(vst3 PROPERTIES PREFIX "" SUFFIX ".vst3" OUTPUT_NAME Verdandi
-    LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/Verdandi.vst3/Contents/x86_64-win)
+  set_target_properties(vst3 PROPERTIES PREFIX "" SUFFIX ".vst3" OUTPUT_NAME SoftNorns
+    LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/SoftNorns.vst3/Contents/x86_64-win)
 endif()
 
 # the double-click launcher; it belongs in the folder above the repository
 add_executable(launcher ${R}/windows/launcher.c)
 target_compile_definitions(launcher PRIVATE _WIN32_WINNT=0x0A00)
 target_link_options(launcher PRIVATE -static -municode)
-set_target_properties(launcher PROPERTIES OUTPUT_NAME "Start Verdandi")
+set_target_properties(launcher PROPERTIES OUTPUT_NAME "Start SoftNorns")

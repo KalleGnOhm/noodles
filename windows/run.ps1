@@ -1,4 +1,4 @@
-# Verdandi on Windows: starts JACK, the norns window (matron + crone), SuperCollider and,
+# SoftNorns on Windows: starts JACK, the norns window (matron + crone), SuperCollider and,
 # if it is installed in the norns home, maiden. Close the window (or Ctrl+C) to stop.
 #
 #   .\windows\run.ps1                                        default audio device
@@ -31,7 +31,7 @@ if (-not $NornsHome) { $NornsHome = Join-Path (Split-Path $repo) 'norns-home' }
 $msvcServer = Join-Path (Split-Path $repo) 'deps-win\build-msvc\server\scsynth\scsynth.exe'
 if (-not $Scsynth) { $Scsynth = if (Test-Path $msvcServer) { $msvcServer } else { Join-Path (Split-Path $repo) 'deps-win\build\server\scsynth\Release\scsynth.exe' } }
 # any other build does not share sclang's memory layout: windows/sc turns that sharing off
-foreach ($need in "$repo\build-windows\Verdandi.exe", $Scsynth, "$SuperCollider\sclang.exe", "$Jack\jackd.exe") {
+foreach ($need in "$repo\build-windows\SoftNorns.exe", $Scsynth, "$SuperCollider\sclang.exe", "$Jack\jackd.exe") {
     if (-not (Test-Path $need)) { throw "missing: $need" }
 }
 
@@ -77,7 +77,7 @@ $env:PATH = "$(Split-Path $Scsynth);$Msys\ucrt64\bin;$Jack;$Jack\tools;$SuperCol
 # command line tools scripts call by name (paracosms draws waveforms with audiowaveform)
 if (Test-Path "$repo\..\deps-win\audiowaveform") { $env:PATH = "$((Resolve-Path "$repo\..\deps-win\audiowaveform").Path);$env:PATH" }
 
-if (Get-Process jackd, Verdandi -ErrorAction SilentlyContinue | Where-Object { -not $_.HasExited }) { throw 'JACK or Verdandi is already running' }
+if (Get-Process jackd, SoftNorns -ErrorAction SilentlyContinue | Where-Object { -not $_.HasExited }) { throw 'JACK or SoftNorns is already running' }
 
 function Start-Logged($exe, $argList, $name, $dir) {
     $p = @{ FilePath = $exe; WorkingDirectory = $dir; PassThru = $true; WindowStyle = 'Hidden'
@@ -101,7 +101,7 @@ do {
         Start-Sleep 3
         if ($jackd.HasExited) { throw "JACK did not start, see $NornsHome\jackd.err.log" }
 
-        $norns = Start-Logged "$repo\build-windows\ws-wrapper.exe" @('ws://127.0.0.1:5555', "`"$repo\build-windows\Verdandi.exe`"") 'norns' $NornsHome
+        $norns = Start-Logged "$repo\build-windows\ws-wrapper.exe" @('ws://127.0.0.1:5555', "`"$repo\build-windows\SoftNorns.exe`"") 'norns' $NornsHome
         $started += $norns
         # sclang wires scsynth into crone's ports, so wait for crone
         if (-not (Wait-For { (& "$Jack\tools\jack_lsp.exe") -contains 'crone:input_5' } 20)) { throw "norns did not start, see $NornsHome\norns.log" }

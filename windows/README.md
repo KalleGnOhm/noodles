@@ -1,4 +1,6 @@
-# Verdandi on Windows (work in progress)
+# SoftNorns on Windows (work in progress)
+
+Based on [Verdandi](https://github.com/ha1dcre/verdandi), a macOS port of norns.
 
 ## Needs
 - MSYS2 with, from the `ucrt64` repository: gcc clang cmake ninja pkgconf go SDL2 cairo freetype
@@ -38,19 +40,19 @@ libmonome, built from `..\deps-win\libmonome` (monome/libmonome at the commit
 Close serialosc and other programs using the device first.
 
 ## Start by double-click
-`ninja -C build-windows launcher` builds `Start Verdandi.exe`; copy it to the folder that holds
+`ninja -C build-windows launcher` builds `Start SoftNorns.exe`; copy it to the folder that holds
 this repository. On the first start it asks for the soundcard, sample rate and buffer size (`choose-device.ps1`)
-and saves them in `verdandi-device.txt` beside it; press a key in the first three seconds of a later
+and saves them in `softnorns-device.txt` beside it; press a key in the first three seconds of a later
 start to choose again.
 
 ## VST3 plugin
-Two plugins in one file: **Verdandi** (instrument) and **Verdandi FX** (effect). Like the Mac's
+Two plugins in one file: **SoftNorns** (instrument) and **SoftNorns FX** (effect). Like the Mac's
 AUv3 they do not run norns themselves: start run.ps1 first, then the DAW's audio, MIDI, tempo and
 transport go to that norns and its output comes back. One instance at a time has norns; further
 ones pass audio through.
 
 Build (needs `github.com/steinbergmedia/vst3sdk` with submodules in `../deps-win/vst3sdk`):
-`ninja -C build-windows vst3` gives `build-windows/Verdandi.vst3`. Copy that folder to a VST3
+`ninja -C build-windows vst3` gives `build-windows/SoftNorns.vst3`. Copy that folder to a VST3
 path of the DAW (in Reaper: Preferences > Plug-ins > VST, add the path, Re-scan).
 
 `daw-bridge` is `macos/auv3/auv3_bridge.c` built for Windows; run.ps1 starts it. The plugin talks

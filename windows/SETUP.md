@@ -1,11 +1,12 @@
-# Verdandi on Windows: getting started
+# SoftNorns on Windows: getting started
 
 norns on your PC, with your soundcard, a monome grid, and a VST3 plugin for your DAW.
-An unofficial port and a work in progress.
+An unofficial port and a work in progress, based on
+[Verdandi](https://github.com/ha1dcre/verdandi), a macOS port of norns.
 
 ## Start it
 
-1. Double-click **Start Verdandi.exe**.
+1. Double-click **Start SoftNorns.exe**.
 2. The first time, type the number of your soundcard, then pick 44100 or 48000 Hz and a
    buffer size (256 is usual).
    To choose again later, press any key within 3 seconds of starting.
@@ -49,31 +50,31 @@ Controllers are found when you plug them in. Choose them in **SYSTEM > DEVICES >
 ## In your DAW (tested with Reaper)
 
 1. Once: **Preferences > Plug-ins > VST**, add the `vst3` folder, **Re-scan**.
-2. Start Verdandi first, then the DAW.
-3. Add **Verdandi** (instrument) or **Verdandi FX** (effect) to a track.
+2. Start SoftNorns first, then the DAW.
+3. Add **SoftNorns** (instrument) or **SoftNorns FX** (effect) to a track.
 
-- Use the same sample rate in the DAW and in Verdandi.
+- Use the same sample rate in the DAW and in SoftNorns.
 - In Reaper, turn on **Prevent anticipative FX** in the track's performance options.
 - The DAW's MIDI arrives as the device **virtual**.
 - Tempo sync: **PARAMETERS > CLOCK > source > host**. Scripts that use the norns clock follow.
-- One plugin at a time connects. While it is loaded, Verdandi's sound goes to the DAW; remove
-  the plugin to hear Verdandi directly again.
+- One plugin at a time connects. While it is loaded, SoftNorns's sound goes to the DAW; remove
+  the plugin to hear SoftNorns directly again.
 
 ## If something is wrong
 
 | Problem | Try |
 |---|---|
-| "JACK or Verdandi is already running" | Close the other copy; if none is visible, restart the PC |
+| "JACK or SoftNorns is already running" | Close the other copy; if none is visible, restart the PC |
 | No sound | Choose the soundcard again; check the OUT fader and MUTE |
-| Crackles or distortion | Set your soundcard driver's buffer and Verdandi's (press a key at start) to the same size; try 512 |
+| Crackles or distortion | Set your soundcard driver's buffer and SoftNorns's (press a key at start) to the same size; try 512 |
 | Crackles only in the DAW | Raise the plugin's **Safety Buffer** |
-| The plugin only passes audio through | Start Verdandi; remove other copies of the plugin |
+| The plugin only passes audio through | Start SoftNorns; remove other copies of the plugin |
 | Anything else | The logs are in the `norns-home` folder |
 
 ## Setting up another PC
 
 **There is no installer yet**, and copying the folder is not enough. A new PC needs JACK2,
-SuperCollider 3.14.1, MSYS2 and Microsoft's C++ runtime, installed where Verdandi looks for
+SuperCollider 3.14.1, MSYS2 and Microsoft's C++ runtime, installed where SoftNorns looks for
 them, plus the programs built for this port. For building it yourself, see [README.md](README.md).
 
 Crow, serial devices and gamepads do not work yet.

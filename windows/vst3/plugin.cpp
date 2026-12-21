@@ -322,12 +322,12 @@ const FUID kEffectUID(0x7A1C9E04, 0x5B2D4F31, 0x9C8E11D2, 0x4A6F0B18);
 
 } // namespace
 
-BEGIN_FACTORY_DEF("Verdandi (unofficial norns port)", "https://github.com/ha1dcre/verdandi", "")
+BEGIN_FACTORY_DEF("SoftNorns (unofficial norns port)", "https://github.com/ha1dcre/verdandi", "")
 
-DEF_CLASS2(INLINE_UID_FROM_FUID(kInstrumentUID), PClassInfo::kManyInstances, kVstAudioEffectClass, "Verdandi", 0,
+DEF_CLASS2(INLINE_UID_FROM_FUID(kInstrumentUID), PClassInfo::kManyInstances, kVstAudioEffectClass, "SoftNorns", 0,
            PlugType::kInstrumentSynth, "0.1.11", kVstVersionString, Verdandi::createInstrument)
 
-DEF_CLASS2(INLINE_UID_FROM_FUID(kEffectUID), PClassInfo::kManyInstances, kVstAudioEffectClass, "Verdandi FX", 0,
+DEF_CLASS2(INLINE_UID_FROM_FUID(kEffectUID), PClassInfo::kManyInstances, kVstAudioEffectClass, "SoftNorns FX", 0,
            PlugType::kFx, "0.1.11", kVstVersionString, Verdandi::createEffect)
 
 END_FACTORY

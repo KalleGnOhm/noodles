@@ -1,12 +1,12 @@
 #!/bin/bash
-# Makes a self-contained copy of Verdandi for another PC: package/Verdandi beside the
-# repository, and Verdandi-Windows.zip. Run in an MSYS2 UCRT64 shell after everything is
+# Makes a self-contained copy of SoftNorns for another PC: package/SoftNorns beside the
+# repository, and SoftNorns-Windows.zip. Run in an MSYS2 UCRT64 shell after everything is
 # built. No scripts, data or settings of this PC go in, except the small dawtest script.
 set -euo pipefail
 command -v git >/dev/null || PATH="$PATH:$(cygpath -u "${GITDIR:-L:\\Git\\cmd}")" # git for Windows, not an MSYS2 package here
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 top="$(dirname "$repo")"
-out="$top/package/Verdandi"
+out="$top/package/SoftNorns"
 sc="${SUPERCOLLIDER:-/j/SuperCollieder}"
 jack="${JACKDIR:-/c/Program Files/JACK2}"
 libjack=/c/Windows/libjack64.dll
@@ -29,15 +29,15 @@ echo "== programs"
 b="$out/verdandi/build-windows"
 s="$out/deps-win/build-msvc/server/scsynth"
 mkdir -p "$b" "$s" "$out/vst3"
-cp build-windows/{Verdandi,ws-wrapper,daw-bridge}.exe "$b/"
+cp build-windows/{SoftNorns,ws-wrapper,daw-bridge}.exe "$b/"
 # their MSYS2 libraries; SDL2 loads SDL3 itself, which ldd cannot see
 for exe in "$b"/*.exe; do ldd "$exe" | awk '$3 ~ /^\/ucrt64\// {print $3}'; done | sort -u | xargs -I{} cp {} "$b/"
 cp /ucrt64/bin/SDL3.dll "$libjack" "$b/"
 cp ../deps-win/build-msvc/server/scsynth/{scsynth.exe,sndfile.dll,libfftw3f-3.dll} "$s/"
 cp "$sc"/{vorbisenc,vorbis,ogg,FLAC,opus,mpg123,libmp3lame}.dll "$s/" # what sndfile.dll needs
 cp "$libjack" "$redist"/{vcruntime140.dll,vcruntime140_1.dll,msvcp140.dll} "$s/"
-cp -r build-windows/Verdandi.vst3 "$out/vst3/"
-cp "build-windows/Start Verdandi.exe" "$out/"
+cp -r build-windows/SoftNorns.vst3 "$out/vst3/"
+cp "build-windows/Start SoftNorns.exe" "$out/"
 cp "windows/Install plugin.cmd" "$out/"
 
 echo "== audio server"
@@ -77,6 +77,6 @@ git -C "$top/deps-win/maiden" diff > "$out/sources/maiden.patch"
 
 echo "== zip"
 cd "$top/package"
-rm -f "$top/Verdandi-Windows.zip"
-/c/Windows/System32/tar.exe -a -cf "$(cygpath -w "$top/Verdandi-Windows.zip")" Verdandi
-du -sh "$out" "$top/Verdandi-Windows.zip"
+rm -f "$top/SoftNorns-Windows.zip"
+/c/Windows/System32/tar.exe -a -cf "$(cygpath -w "$top/SoftNorns-Windows.zip")" SoftNorns
+du -sh "$out" "$top/SoftNorns-Windows.zip"
