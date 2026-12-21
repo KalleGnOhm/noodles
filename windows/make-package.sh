@@ -20,13 +20,13 @@ cd "$repo"
 { git ls-files --recurse-submodules; git ls-files --others --exclude-standard; } | sort -u |
     while IFS= read -r f; do
         if [ -f "$f" ]; then
-            mkdir -p "$out/verdandi/$(dirname "$f")"
-            cp "$f" "$out/verdandi/$f"
+            mkdir -p "$out/softnorns/$(dirname "$f")"
+            cp "$f" "$out/softnorns/$f"
         fi
     done
 
 echo "== programs"
-b="$out/verdandi/build-windows"
+b="$out/softnorns/build-windows"
 s="$out/deps-win/build-msvc/server/scsynth"
 mkdir -p "$b" "$s" "$out/vst3"
 cp build-windows/{SoftNorns,ws-wrapper,daw-bridge}.exe "$b/"

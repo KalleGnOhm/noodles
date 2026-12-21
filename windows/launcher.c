@@ -1,6 +1,6 @@
 /*
  * "Start SoftNorns.exe": double-click instead of typing the run.ps1 command. it lives in the
- * folder that holds the repository (verdandi\). it has no window of its own: what run.ps1 says
+ * folder that holds the repository (softnorns\, earlier verdandi\). it has no window of its own: what run.ps1 says
  * goes to norns-home\launcher.log. the soundcard, sample rate and buffer size are in
  * softnorns-device.txt beside it, written by choose-device.ps1 on the first start and by the
  * SETUP menu in SoftNorns, which asks for a restart with softnorns-device.txt.restart.
@@ -60,13 +60,16 @@ static void next_line(FILE *f, wchar_t *line, int size) {
     line[wcscspn(line, L"\r\n\"")] = 0;
 }
 
+// the repository's folder beside this program
+static const wchar_t *repo = L"softnorns";
+
 // ask for the soundcard in a console window
 static int choose_device(const wchar_t *dir, const wchar_t *path) {
     wchar_t pick[4096];
     swprintf(pick, 4096,
              L"powershell.exe -NoProfile -ExecutionPolicy Bypass -File "
-             L"\"%ls\\verdandi\\windows\\choose-device.ps1\" -File \"%ls\"",
-             dir, path);
+             L"\"%ls\\%ls\\windows\\choose-device.ps1\" -File \"%ls\"",
+             dir, repo, path);
     return run(pick, dir, NULL) == 0;
 }
 
@@ -112,9 +115,13 @@ int wmain(int argc, wchar_t **argv) {
     wchar_t cmd[4096];
     GetModuleFileNameW(NULL, dir, MAX_PATH);
     *wcsrchr(dir, L'\\') = 0;
-    swprintf(script, MAX_PATH + 64, L"%ls\\verdandi\\windows\\run.ps1", dir);
+    swprintf(script, MAX_PATH + 64, L"%ls\\%ls\\windows\\run.ps1", dir, repo);
     if (GetFileAttributesW(script) == INVALID_FILE_ATTRIBUTES) {
-        return fail(L"Cannot find verdandi\\windows\\run.ps1 beside this program.");
+        repo = L"verdandi"; // a folder from before the rename
+        swprintf(script, MAX_PATH + 64, L"%ls\\%ls\\windows\\run.ps1", dir, repo);
+    }
+    if (GetFileAttributesW(script) == INVALID_FILE_ATTRIBUTES) {
+        return fail(L"Cannot find softnorns\\windows\\run.ps1 beside this program.");
     }
     swprintf(path, MAX_PATH + 64, L"%ls\\softnorns-device.txt", dir);
     swprintf(flag, MAX_PATH + 80, L"%ls.restart", path);
