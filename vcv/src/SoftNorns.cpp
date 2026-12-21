@@ -1,11 +1,13 @@
 // SoftNorns in VCV Rack: audio in and out, notes both ways as V/Oct + gate + velocity, and
-// Rack's clock as norns' "host" clock source. the norns itself runs beside Rack.
+// Rack's clock as norns' "host" clock source, four CV inputs as high resolution CC, and norns'
+// screen and controls on the panel. the norns itself runs beside Rack.
 #include <rack.hpp>
 
 #include <atomic>
 #include <cmath>
 
 #include "link.h"
+#include "panel.hpp"
 
 using namespace rack;
 
@@ -15,7 +17,7 @@ static const int BLOCK_MAX = 2048;
 
 struct SoftNorns : Module {
     enum ParamId { PARAMS_LEN };
-    enum InputId { IN_L, IN_R, CLOCK, RESET, VOCT, GATE, VEL, INPUTS_LEN };
+    enum InputId { IN_L, IN_R, CLOCK, RESET, VOCT, GATE, VEL, MOD1, MOD2, MOD3, MOD4, INPUTS_LEN };
     enum OutputId { OUT_L, OUT_R, VOCT_OUT, GATE_OUT, VEL_OUT, OUTPUTS_LEN };
     enum LightId { LINK_LIGHT, BUSY_LIGHT, LIGHTS_LEN };
 
@@ -38,6 +40,13 @@ struct SoftNorns : Module {
     dsp::SchmittTrigger gates[16];
     int held[16], wait[16] = {};
     int channel = 0; // MIDI channel, from 0
+
+    // modulation into norns: input n is CC n (from 1), its fine part CC n + 32
+    static const int MODS = 4;
+    int modSent[MODS] = {-1, -1, -1, -1};
+    bool bipolar = false; // -5..5 V over the whole range, not 0..10 V
+    bool wasUp = false;
+    float modWait = 0; // seconds until the next send
 
     // notes from norns
     int voices = 4, next = 0;
@@ -62,6 +71,7 @@ struct SoftNorns : Module {
         configOutput(VOCT_OUT, "Pitch from norns (V/Oct)");
         configOutput(GATE_OUT, "Gate from norns");
         configOutput(VEL_OUT, "Velocity from norns");
+        for (int k = 0; k < MODS; k++) configInput(MOD1 + k, string::f("Modulation %d (CC %d)", k + 1, k + 1));
         for (int &h : held) h = -1;
     }
 
@@ -102,6 +112,21 @@ struct SoftNorns : Module {
                     held[c] = -1;
                 }
             }
+        }
+    }
+
+    void modsIn() {
+        for (int k = 0; k < MODS; k++) {
+            if (!inputs[MOD1 + k].isConnected()) {
+                modSent[k] = -1;
+                continue;
+            }
+            float v = inputs[MOD1 + k].getVoltage() + (bipolar ? 5.f : 0.f);
+            int fine = (int)std::round(clamp(v / 10.f, 0.f, 1.f) * 16383.f);
+            if (fine == modSent[k]) continue;
+            modSent[k] = fine;
+            send(0xb0, k + 1, fine >> 7); // the coarse part first
+            send(0xb0, k + 33, fine & 0x7f);
         }
     }
 
@@ -198,6 +223,14 @@ struct SoftNorns : Module {
                 std::fill(outR, outR + block, 0.f);
             }
             lights[LINK_LIGHT].setBrightness(up ? 1.f : 0.f);
+            if (up && !wasUp) std::fill(modSent, modSent + MODS, -1); // a new norns: tell it again
+            wasUp = up;
+            // 50 times a second: norns redraws for every value, and more than that piles up
+            modWait -= block * args.sampleTime;
+            if (up && modWait <= 0) {
+                modWait = 0.02f;
+                modsIn();
+            }
 
             uint8_t midi[256];
             for (size_t n; (n = link_midi_from_norns(link, midi, sizeof(midi))) > 0;)
@@ -220,6 +253,7 @@ struct SoftNorns : Module {
         json_object_set_new(root, "ppqn", json_integer(ppqn));
         json_object_set_new(root, "voices", json_integer(voices));
         json_object_set_new(root, "channel", json_integer(channel));
+        json_object_set_new(root, "bipolar", json_boolean(bipolar));
         return root;
     }
 
@@ -227,43 +261,31 @@ struct SoftNorns : Module {
         if (json_t *j = json_object_get(root, "ppqn")) ppqn = clamp((int)json_integer_value(j), 1, 48);
         if (json_t *j = json_object_get(root, "voices")) voices = clamp((int)json_integer_value(j), 1, 16);
         if (json_t *j = json_object_get(root, "channel")) channel = clamp((int)json_integer_value(j), 0, 15);
+        if (json_t *j = json_object_get(root, "bipolar")) bipolar = json_boolean_value(j);
     }
 };
 
-// jack positions (mm) and the words over them, on a 10 HP panel
-static const float COL[3] = {9.f, 25.4f, 41.8f};
+// jack positions (mm) and the words over them, on a 30 HP panel: what goes in along the upper
+// row, what comes out centred under it
+static float inColumn(int c) { return 76.2f + (c - 5) * 13.f; }   // 11 of them
+static float outColumn(int c) { return 76.2f + (c - 2) * 16.f; }  // 5
+static const float ROW1 = 101.f, ROW2 = 122.f;
 
 struct Labels : TransparentWidget {
-    void text(NVGcontext *vg, float x, float y, float size, const char *s) {
-        Vec p = mm2px(Vec(x, y));
-        nvgFontSize(vg, size);
-        nvgText(vg, p.x, p.y, s, NULL);
-    }
     void draw(const DrawArgs &args) override {
-        std::shared_ptr<window::Font> font = APP->window->loadFont(asset::system("res/fonts/ShareTechMono-Regular.ttf"));
-        if (!font) return;
-        nvgFontFaceId(args.vg, font->handle);
-        nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-        nvgFillColor(args.vg, nvgRGB(0xff, 0xff, 0xff));
-        text(args.vg, 25.4f, 10.f, 15, "SoftNorns");
-        nvgFillColor(args.vg, nvgRGB(0x9a, 0x9d, 0xa3));
-        text(args.vg, COL[0], 23.f, 10, "IN L");
-        text(args.vg, COL[1], 23.f, 10, "IN R");
-        text(args.vg, COL[0], 43.f, 10, "CLOCK");
-        text(args.vg, COL[1], 43.f, 10, "RESET");
-        text(args.vg, COL[0], 63.f, 10, "V/OCT");
-        text(args.vg, COL[1], 63.f, 10, "GATE");
-        text(args.vg, COL[2], 63.f, 10, "VEL");
-        nvgFillColor(args.vg, nvgRGB(0xff, 0xb0, 0x4a));
-        text(args.vg, 25.4f, 82.f, 10, "FROM NORNS");
-        nvgFillColor(args.vg, nvgRGB(0x9a, 0x9d, 0xa3));
-        text(args.vg, COL[0], 87.f, 10, "V/OCT");
-        text(args.vg, COL[1], 87.f, 10, "GATE");
-        text(args.vg, COL[2], 87.f, 10, "VEL");
-        text(args.vg, COL[0], 106.f, 10, "OUT L");
-        text(args.vg, COL[1], 106.f, 10, "OUT R");
-        text(args.vg, COL[2], 23.f, 10, "LINK");
-        text(args.vg, COL[2], 43.f, 10, "BUSY");
+        const NVGcolor soft = nvgRGB(0x9a, 0x9d, 0xa3), amber = nvgRGB(0xff, 0xb0, 0x4a);
+        auto text = [&](float x, float y, float size, NVGcolor c, const char *s) {
+            NornsPanel::words(args.vg, mm2px(Vec(x, y)), size, c, s);
+        };
+        text(76.2f, 4.6f, 16, nvgRGB(0xff, 0xff, 0xff), "SoftNorns");
+        text(13.f, 4.6f, 10, soft, "LINK");
+        text(139.4f, 4.6f, 10, soft, "BUSY");
+        const char *in[] = {"MOD 1", "MOD 2", "MOD 3", "MOD 4", "V/OCT", "GATE", "VEL", "IN L", "IN R", "CLOCK", "RESET"};
+        const char *out[] = {"V/OCT", "GATE", "VEL", "OUT L", "OUT R"};
+        for (int c = 0; c < 11; c++) text(inColumn(c), ROW1 - 7, 10, soft, in[c]);
+        for (int c = 0; c < 5; c++) text(outColumn(c), ROW2 - 7, 10, amber, out[c]);
+        text(76.2f, 89.8f, 11, nvgRGB(0xff, 0xff, 0xff), "TO NORNS");
+        text(76.2f, 110.8f, 11, amber, "FROM NORNS");
     }
 };
 
@@ -273,30 +295,26 @@ struct SoftNornsWidget : ModuleWidget {
     SoftNornsWidget(SoftNorns *module) {
         setModule(module);
         setPanel(createPanel(asset::plugin(pluginInstance, "res/SoftNorns.svg")));
+        NornsPanel *panel = new NornsPanel;
+        panel->inRack = module != NULL;
+        panel->box.size = Vec(box.size.x, mm2px(85.f));
+        addChild(panel);
         Labels *labels = new Labels;
         labels->box.size = box.size;
         addChild(labels);
 
-        auto in = [&](int col, float y, int id) {
-            addInput(createInputCentered<PJ301MPort>(mm2px(Vec(COL[col], y)), module, id));
-        };
-        auto out = [&](int col, float y, int id) {
-            addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(COL[col], y)), module, id));
-        };
-        in(0, 31, SoftNorns::IN_L);
-        in(1, 31, SoftNorns::IN_R);
-        in(0, 51, SoftNorns::CLOCK);
-        in(1, 51, SoftNorns::RESET);
-        in(0, 71, SoftNorns::VOCT);
-        in(1, 71, SoftNorns::GATE);
-        in(2, 71, SoftNorns::VEL);
-        out(0, 95, SoftNorns::VOCT_OUT);
-        out(1, 95, SoftNorns::GATE_OUT);
-        out(2, 95, SoftNorns::VEL_OUT);
-        out(0, 114, SoftNorns::OUT_L);
-        out(1, 114, SoftNorns::OUT_R);
-        addChild(createLightCentered<MediumLight<YellowLight>>(mm2px(Vec(COL[2], 31)), module, SoftNorns::LINK_LIGHT));
-        addChild(createLightCentered<MediumLight<RedLight>>(mm2px(Vec(COL[2], 51)), module, SoftNorns::BUSY_LIGHT));
+        const int inputsInOrder[] = {SoftNorns::MOD1,  SoftNorns::MOD2,  SoftNorns::MOD3,  SoftNorns::MOD4,
+                                     SoftNorns::VOCT,  SoftNorns::GATE,  SoftNorns::VEL,   SoftNorns::IN_L,
+                                     SoftNorns::IN_R,  SoftNorns::CLOCK, SoftNorns::RESET};
+        const int outputsInOrder[] = {SoftNorns::VOCT_OUT, SoftNorns::GATE_OUT, SoftNorns::VEL_OUT, SoftNorns::OUT_L,
+                                      SoftNorns::OUT_R};
+        for (int c = 0; c < 11; c++)
+            addInput(createInputCentered<PJ301MPort>(mm2px(Vec(inColumn(c), ROW1)), module, inputsInOrder[c]));
+        for (int c = 0; c < 5; c++)
+            addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(outColumn(c), ROW2)), module, outputsInOrder[c]));
+        addChild(createLightCentered<MediumLight<YellowLight>>(mm2px(Vec(6.f, 4.6f)), module, SoftNorns::LINK_LIGHT));
+        addChild(createLightCentered<MediumLight<RedLight>>(mm2px(Vec(146.4f, 4.6f)), module, SoftNorns::BUSY_LIGHT));
+        if (module) view_launch(); // as the DAW plugin does
     }
 
     // somebody else had norns: try again now and then
@@ -334,6 +352,10 @@ struct SoftNornsWidget : ModuleWidget {
         std::vector<std::string> channels;
         for (int i = 1; i <= 16; i++) channels.push_back(string::f("%d", i));
         menu->addChild(createIndexPtrSubmenuItem("MIDI channel to norns", channels, &m->channel));
+        menu->addChild(createIndexSubmenuItem(
+            "Modulation range", {"0 to 10 V", "-5 to 5 V"}, [=]() { return m->bipolar ? 1 : 0; },
+            [=](int i) { m->bipolar = i == 1; }));
+        menu->addChild(createMenuItem("Start SoftNorns", "", []() { view_launch(); }, view_running()));
     }
 };
 

@@ -119,3 +119,8 @@ target_compile_definitions(launcher PRIVATE _WIN32_WINNT=0x0A00)
 target_link_options(launcher PRIVATE -static -municode -mwindows)
 set_target_properties(launcher PROPERTIES OUTPUT_NAME "SoftNorns"
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/launcher)
+  # the icon of the starter and of the norns window (SDL takes the program's own for its windows)
+  enable_language(RC)
+  foreach(t Verdandi launcher)
+    target_sources(${t} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/softnorns.rc)
+  endforeach()

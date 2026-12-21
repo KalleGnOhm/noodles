@@ -1,10 +1,16 @@
 # SoftNorns module for VCV Rack
 
-Audio, notes and clock between VCV Rack 2 and SoftNorns running on the same computer.
-Start SoftNorns first, then add the module (brand "SoftNorns").
+Audio, notes, clock and modulation between VCV Rack 2 and SoftNorns on the same computer, with
+norns' screen, keys, encoders and buttons on the panel. Adding the module starts SoftNorns (run
+`SoftNorns.exe` once first); brand "SoftNorns".
 
+- **Screen and controls:** drag an encoder or use the wheel, hold a key, click the buttons.
+  GRID, ARC, KEYS, CROW and MAIDEN open in windows of their own, as in SoftNorns.
+- **TO NORNS** (upper box) is what goes in, **FROM NORNS** (lower box) what comes out.
+- **MOD 1-4:** CV to norns as 14-bit CC 1-4, up to 50 times a second. Assign them in PARAMETERS > MAP, one cable at a
+  time. Range 0 to 10 V, or -5 to 5 V (right-click).
 - **IN / OUT:** audio into norns and back.
-- **V/OCT, GATE, VEL (top):** notes to norns. They arrive on the MIDI device "virtual".
+- **V/OCT, GATE, VEL (upper row):** notes to norns. They arrive on the MIDI device "virtual".
 - **FROM NORNS:** what a script sends to the "virtual" MIDI device, as V/Oct, gate, velocity.
 - **CLOCK, RESET:** set PARAMS > CLOCK > source to "host" on norns. Pulses per beat: right-click.
 - **LINK** lights when connected. **BUSY** means a DAW plugin or another module has SoftNorns.

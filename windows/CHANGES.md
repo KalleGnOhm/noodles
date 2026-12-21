@@ -3,8 +3,9 @@
 Work log for the `windows-port` branch, on top of Verdandi 0.1.11 (the macOS port of norns).
 Building is described in `README.md`, setting up and using it in `SETUP.md`.
 
-The app, launcher and plugin are named **SoftNorns** (renamed from Verdandi 2026-12-21). Folder
-names, plugin IDs and internal identifiers keep the old name. Older entries say Verdandi.
+The app, launcher and plugin are named **SoftNorns** (renamed from Verdandi 2026-12-21), and the
+repository's folder is `softnorns`. Plugin IDs and internal identifiers keep the old name. Older
+entries say Verdandi.
 
 ## 1. Getting norns to run
 - matron, crone and ws-wrapper build with MSYS2 UCRT64 (clang, CMake, Ninja).

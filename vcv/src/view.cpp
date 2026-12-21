@@ -1,0 +1,77 @@
+#include <math.h>
+#include "view.h"
+
+#include <winsock2.h>
+#include <windows.h>
+#include <shellapi.h>
+
+#include <cstring>
+
+static bool held(const char *name) {
+    HANDLE h = OpenMutexA(SYNCHRONIZE, FALSE, name);
+    if (h) CloseHandle(h);
+    return h != NULL;
+}
+
+bool view_running() { return held(SN_RUNNING_NAME); }
+
+void view_launch() {
+    static DWORD last = 0;
+    if (view_running() || held(SN_LAUNCHER_NAME) || (last && GetTickCount() - last < 15000)) return;
+    char path[MAX_PATH];
+    DWORD size = sizeof(path);
+    if (RegGetValueA(HKEY_CURRENT_USER, SN_REG_KEY, SN_REG_VALUE, RRF_RT_REG_SZ, NULL, path, &size) != 0) return;
+    last = GetTickCount();
+    ShellExecuteA(NULL, "open", path, NULL, NULL, SW_SHOWMINNOACTIVE);
+}
+
+// norns' dim grays show on its OLED but nearly vanish on a monitor: raise them, keeping black
+// black and white white
+static const struct Lift {
+    uint8_t level[256];
+    Lift() {
+        for (int i = 0; i < 256; i++) level[i] = (uint8_t)(255 * pow(i / 255.0, 0.6) + 0.5);
+    }
+    uint8_t operator[](int i) const { return level[i]; }
+} lift;
+
+bool view_read(NornsView &v, uint32_t *frame) {
+    if (!view_running()) return false;
+    // opened for each look, so that nothing of a closed SoftNorns stays behind
+    HANDLE map = OpenFileMappingA(FILE_MAP_READ, FALSE, SN_SCREEN_NAME);
+    if (!map) return false;
+    const sn_screen_t *s = (const sn_screen_t *)MapViewOfFile(map, FILE_MAP_READ, 0, 0, sizeof(sn_screen_t));
+    if (s && s->frame != *frame) {
+        static_assert(sizeof(skin_state_t) <= sizeof(s->state), "state too large");
+        *frame = s->frame;
+        memcpy(&v.state, s->state, sizeof(v.state));
+        v.state.toast = NULL;
+        for (int y = 0; y < 64; y++) {
+            for (int x = 0; x < 128; x++) {
+                uint32_t p = s->pixels[y][x];
+                v.rgba[y][x][0] = lift[(p >> 16) & 255];
+                v.rgba[y][x][1] = lift[(p >> 8) & 255];
+                v.rgba[y][x][2] = lift[p & 255];
+                v.rgba[y][x][3] = 255;
+            }
+        }
+    }
+    if (s) UnmapViewOfFile(s);
+    CloseHandle(map);
+    return s != NULL;
+}
+
+void view_send(int kind, int n, int value) {
+    static SOCKET sock = INVALID_SOCKET;
+    if (sock == INVALID_SOCKET) {
+        WSADATA wsa;
+        WSAStartup(MAKEWORD(2, 2), &wsa);
+        sock = socket(AF_INET, SOCK_DGRAM, 0);
+    }
+    sn_control_t c = {(uint8_t)kind, (uint8_t)n, (int16_t)value};
+    sockaddr_in addr = {};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(SN_REMOTE_PORT);
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    sendto(sock, (const char *)&c, sizeof(c), 0, (sockaddr *)&addr, sizeof(addr));
+}

@@ -21,6 +21,7 @@ SoftNorns for Windows is based on [Verdandi](https://github.com/ha1dcre/verdandi
 This is an unofficial port, not affiliated with monome. It contains norns and SuperCollider
 (GPL-3.0), JACK2 (GPL/LGPL), MSYS2 libraries and tools (various open licenses), Microsoft's
 C++ runtime and Steinberg's VST3 SDK code (MIT). The source of norns with the Windows changes
-is in `verdandi`, further changes in `sources`. Unchanged upstream sources:
+is in `softnorns`, further changes in `sources`. `Licenses/PACKAGES.txt` lists every
+bundled part with its license and where to get its source; the license texts are beside it. Unchanged upstream sources:
 github.com/supercollider/supercollider (3.14.1), github.com/jackaudio/jack2 (1.9.22),
 github.com/monome/maiden (1.1.5) and packages.msys2.org.

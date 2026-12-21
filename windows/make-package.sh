@@ -75,6 +75,10 @@ rm -rf "$out/sources/libmonome/.git"
 git -C "$top/deps-win/supercollider" diff > "$out/sources/supercollider-3.14.1.patch"
 git -C "$top/deps-win/maiden" diff > "$out/sources/maiden.patch"
 
+echo "== licenses"
+/ucrt64/bin/python3.exe -I "$(cygpath -w "$repo/windows/licenses.py")" collect "$(cygpath -w "$out")" \
+    "$(cygpath -w "$repo")" "$(cygpath -w "$sc")" "$(cygpath -w /)"
+
 echo "== zip"
 cd "$top/package"
 rm -f "$top/SoftNorns-Windows.zip"
