@@ -1,0 +1,675 @@
+/*
+ * The norns window on Windows: the device drawn by the macOS port's device_skin.c, with
+ * keys, knobs, mouse wheel and computer keyboard. Implements the part of
+ * platform/macos/sdl_bridge.h that the screen and the scripting layer use. The virtual
+ * arc, keyboard and crow windows and the menu bar are not ported yet. GRID opens the virtual
+ * grid, as on the Mac: click keys, drag across them, right-click (or ctrl-click) latches.
+ */
+#include <SDL2/SDL_syswm.h>
+#include <cairo.h>
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <windows.h>
+#include <shellapi.h>
+
+#include "device_list.h"
+#include "device_skin.h"
+#include "event_types.h"
+#include "events.h"
+#include "jack_client.h"
+#include "sdl_bridge.h"
+#include "vgrid_skin.h"
+#include "vgrid_win.h"
+#include "window_keys.h"
+
+static SDL_Window *the_window;
+static cairo_surface_t *canvas, *oled;
+static SDL_Surface *canvas_sdl;
+static skin_geom_t geom;
+static skin_state_t skin;
+static window_keys_t keys;
+
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t done_cond = PTHREAD_COND_INITIALIZER;
+static Uint32 create_event, frame_event, show_event;
+static SDL_Window *created;
+static bool create_done;
+
+// a screen frame is on its way to the window thread (under lock)
+static bool frame_pending = false;
+
+// oled_only: the rest of the device is still on the canvas from the last full draw. drawing all
+// of it for every frame takes longer than a busy script's frame time: the frames then pile up,
+// the clicks wait behind them and windows calls the window frozen
+static void redraw(bool oled_only = false) {
+    if (!the_window) return;
+    SDL_Surface *dst = SDL_GetWindowSurface(the_window);
+    if (!dst) return;
+    if (!canvas || geom.w != dst->w || geom.h != dst->h) {
+        if (canvas_sdl) SDL_FreeSurface(canvas_sdl);
+        if (canvas) cairo_surface_destroy(canvas);
+        canvas = cairo_image_surface_create(CAIRO_FORMAT_RGB24, dst->w, dst->h);
+        canvas_sdl = SDL_CreateRGBSurfaceWithFormatFrom(cairo_image_surface_get_data(canvas), dst->w, dst->h, 32,
+                                                        cairo_image_surface_get_stride(canvas),
+                                                        SDL_PIXELFORMAT_RGB888);
+        skin_geom(dst->w, dst->h, &geom);
+        oled_only = false;
+    }
+    cairo_t *cr = cairo_create(canvas);
+    if (!oled_only) {
+        skin_draw_static(cr, &geom);
+        skin_draw_controls(cr, &geom, &skin);
+    }
+    pthread_mutex_lock(&lock);
+    frame_pending = false;
+    if (oled) skin_draw_oled(cr, &geom, oled);
+    pthread_mutex_unlock(&lock);
+    cairo_destroy(cr);
+    cairo_surface_flush(canvas);
+    SDL_BlitSurface(canvas_sdl, NULL, dst, NULL);
+    SDL_UpdateWindowSurface(the_window);
+}
+
+SDL_Window *sdl_bridge_create_window(const char *title, int, int) {
+    SDL_Event ev;
+    SDL_zero(ev);
+    ev.type = create_event;
+    ev.user.data1 = (void *)title;
+    pthread_mutex_lock(&lock);
+    create_done = false;
+    SDL_PushEvent(&ev);
+    while (!create_done) pthread_cond_wait(&done_cond, &lock);
+    pthread_mutex_unlock(&lock);
+    return created;
+}
+
+// matron's screen thread: copy the frame, let the window thread draw it
+void sdl_bridge_present(SDL_Window *, SDL_Surface *src) {
+    pthread_mutex_lock(&lock);
+    if (!oled) oled = cairo_image_surface_create(CAIRO_FORMAT_RGB24, src->w, src->h);
+    cairo_surface_flush(oled);
+    SDL_ConvertPixels(src->w, src->h, src->format->format, src->pixels, src->pitch, SDL_PIXELFORMAT_RGB888,
+                      cairo_image_surface_get_data(oled), cairo_image_surface_get_stride(oled));
+    cairo_surface_mark_dirty(oled);
+    bool queued = frame_pending; // it will draw this newer picture
+    frame_pending = true;
+    pthread_mutex_unlock(&lock);
+    if (queued) return;
+    SDL_Event ev;
+    SDL_zero(ev);
+    ev.type = frame_event;
+    if (SDL_PushEvent(&ev) < 1) {
+        pthread_mutex_lock(&lock);
+        frame_pending = false;
+        pthread_mutex_unlock(&lock);
+    }
+}
+
+// the process ends right after; the window goes with it
+void sdl_bridge_destroy_window(SDL_Window *) {
+}
+
+void sdl_bridge_show_control(int kind, int n, int value) {
+    SDL_Event ev;
+    SDL_zero(ev);
+    ev.type = show_event;
+    ev.user.code = kind;
+    ev.user.data1 = (void *)(intptr_t)n;
+    ev.user.data2 = (void *)(intptr_t)value;
+    SDL_PushEvent(&ev);
+}
+
+static void post_key(int n, int z) {
+    union event_data *ev = event_data_new(EVENT_KEY);
+    ev->key.n = n;
+    ev->key.val = z;
+    event_post(ev);
+}
+
+//--- the virtual grid window (the window thread, except grid_changed)
+
+static SDL_Window *grid_window;
+static cairo_surface_t *grid_canvas;
+static SDL_Surface *grid_canvas_sdl;
+static vgrid_device_t *vgrid;
+static vgrid_geom_t grid_geom;
+static uint8_t grid_held[VGRID_MAX][VGRID_MAX];
+static int grid_size;                            // 1-3: 64, 128, 256 (vgrid_sizes); 0 = not read yet
+static int grid_mouse_c = -1, grid_mouse_r = -1; // key held by the left button
+static int grid_turn;                            // the rotation the window is drawn for
+// TURN: quarter turns added by hand, for scripts that draw sideways for a grid held upright
+static int grid_user_turn = -1;                  // -1 = not read yet
+static SDL_Rect grid_turn_button;
+static SDL_atomic_t grid_pending;
+static Uint32 grid_event;
+
+// whichever thread wrote the LEDs: one redraw request at a time
+static void grid_changed(void *) {
+    if (SDL_AtomicSet(&grid_pending, 1) == 0) {
+        SDL_Event ev;
+        SDL_zero(ev);
+        ev.type = grid_event;
+        if (SDL_PushEvent(&ev) < 1) SDL_AtomicSet(&grid_pending, 0);
+    }
+}
+
+// the size as the script sees it: rows and columns change places on a quarter turn
+static void grid_shape(int *cols, int *rows) {
+    *cols = vgrid_sizes[grid_size][grid_turn & 1];
+    *rows = vgrid_sizes[grid_size][!(grid_turn & 1)];
+}
+
+// keys are held and drawn as the script sees them; the device knows the unturned ones
+static void grid_send(int c, int r, int down) {
+    int x, y;
+    vgrid_win_turned(grid_turn, vgrid_sizes[grid_size][0], vgrid_sizes[grid_size][1], c, r, &x, &y);
+    vgrid_key(vgrid, x, y, down);
+}
+
+// the script turned the grid: let go of what is held and stand the window the same way
+static void grid_follow_turn(void) {
+    int turn = (vgrid_win_rotation() + grid_user_turn) & 3;
+    if (turn == grid_turn) return;
+    for (int r = 0; r < VGRID_MAX; r++) {
+        for (int c = 0; c < VGRID_MAX; c++) {
+            if (grid_held[r][c]) grid_send(c, r, 0);
+        }
+    }
+    memset(grid_held, 0, sizeof(grid_held));
+    grid_mouse_c = grid_mouse_r = -1;
+    bool quarter = (turn ^ grid_turn) & 1;
+    grid_turn = turn;
+    if (quarter) {
+        int cols, rows, w, h, x, y;
+        grid_shape(&cols, &rows);
+        vgrid_skin_units(cols, rows, &w, &h);
+        double s = geom.s > 0 ? geom.s : 1;
+        w = (int)(w * s);
+        h = (int)(h * s);
+        SDL_Rect area;
+        SDL_GetWindowPosition(grid_window, &x, &y);
+        if (SDL_GetDisplayUsableBounds(SDL_GetWindowDisplayIndex(grid_window), &area) == 0) {
+            if (h > area.h - 40) { // a tall grid on a small screen
+                w = w * (area.h - 40) / h;
+                h = area.h - 40;
+            }
+            int mx, my, mw, mh;
+            SDL_GetWindowPosition(the_window, &mx, &my);
+            SDL_GetWindowSize(the_window, &mw, &mh);
+            if (rows > cols && mx + mw + w <= area.x + area.w) {
+                x = mx + mw, y = my; // a tall grid stands beside the norns, if there is room
+            } else if (rows > cols && mx - w >= area.x) {
+                x = mx - w, y = my;
+            } else if (rows <= cols) {
+                x = mx + (mw - w) / 2, y = my + mh + 32;
+            }
+            if (y + h > area.y + area.h) y = area.y + area.h - h;
+            if (y < area.y + 32) y = area.y + 32;
+        }
+        SDL_SetWindowSize(grid_window, w, h);
+        SDL_SetWindowPosition(grid_window, x, y);
+    }
+}
+
+static void grid_redraw(void) {
+    SDL_AtomicSet(&grid_pending, 0);
+    if (!grid_window || !vgrid) return;
+    grid_follow_turn();
+    SDL_Surface *dst = SDL_GetWindowSurface(grid_window);
+    if (!dst) return;
+    if (!grid_canvas || grid_canvas_sdl->w != dst->w || grid_canvas_sdl->h != dst->h) {
+        if (grid_canvas_sdl) SDL_FreeSurface(grid_canvas_sdl);
+        if (grid_canvas) cairo_surface_destroy(grid_canvas);
+        grid_canvas = cairo_image_surface_create(CAIRO_FORMAT_RGB24, dst->w, dst->h);
+        grid_canvas_sdl = SDL_CreateRGBSurfaceWithFormatFrom(cairo_image_surface_get_data(grid_canvas), dst->w, dst->h,
+                                                             32, cairo_image_surface_get_stride(grid_canvas),
+                                                             SDL_PIXELFORMAT_RGB888);
+    }
+    int cols, rows;
+    grid_shape(&cols, &rows);
+    vgrid_skin_geom(dst->w, dst->h, cols, rows, &grid_geom);
+    uint8_t device[VGRID_MAX][VGRID_MAX], level[VGRID_MAX][VGRID_MAX] = {};
+    int intensity;
+    vgrid_levels(vgrid, device, &intensity);
+    for (int r = 0; r < rows; r++) {
+        for (int c = 0; c < cols; c++) {
+            int x, y;
+            vgrid_win_turned(grid_turn, vgrid_sizes[grid_size][0], vgrid_sizes[grid_size][1], c, r, &x, &y);
+            level[r][c] = device[y][x];
+        }
+    }
+    cairo_t *cr = cairo_create(grid_canvas);
+    vgrid_skin_draw(cr, &grid_geom, dst->w, dst->h, level, intensity, grid_held, grid_size);
+    // TURN, at the right end of the size switch's row
+    int uw, uh;
+    vgrid_skin_units(cols, rows, &uw, &uh);
+    double k = grid_geom.s, bw = 64 * k, bh = 26 * k;
+    double bx = grid_geom.ox + (uw - 18) * k - bw, by = dst->h - grid_geom.oy - 39 * k - bh / 2;
+    grid_turn_button = {(int)bx, (int)by, (int)bw, (int)bh};
+    cairo_new_path(cr);
+    cairo_arc(cr, bx + bw - 5 * k, by + 5 * k, 5 * k, -3.14159265358979 / 2, 0);
+    cairo_arc(cr, bx + bw - 5 * k, by + bh - 5 * k, 5 * k, 0, 3.14159265358979 / 2);
+    cairo_arc(cr, bx + 5 * k, by + bh - 5 * k, 5 * k, 3.14159265358979 / 2, 3.14159265358979);
+    cairo_arc(cr, bx + 5 * k, by + 5 * k, 5 * k, 3.14159265358979, 1.5 * 3.14159265358979);
+    cairo_close_path(cr);
+    cairo_set_source_rgb(cr, 0.19, 0.20, 0.21);
+    cairo_fill(cr);
+    cairo_select_font_face(cr, "Segoe UI", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
+    cairo_set_font_size(cr, 12 * k);
+    cairo_text_extents_t ext;
+    cairo_text_extents(cr, "TURN", &ext);
+    cairo_set_source_rgb(cr, 0.86, 0.87, 0.88);
+    cairo_move_to(cr, bx + (bw - ext.width) / 2 - ext.x_bearing, by + (bh - ext.height) / 2 - ext.y_bearing);
+    cairo_show_text(cr, "TURN");
+    cairo_destroy(cr);
+    cairo_surface_flush(grid_canvas);
+    SDL_BlitSurface(grid_canvas_sdl, NULL, dst, NULL);
+    SDL_UpdateWindowSurface(grid_window);
+}
+
+// the size choice, in the norns home (run.ps1 sets HOME), in the file the Mac uses
+static void grid_setting(const char *name, int *value, bool save) {
+    const char *home = getenv("HOME");
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/%s", home ? home : ".", name);
+    FILE *f = fopen(path, save ? "w" : "r");
+    if (!f) return;
+    int read;
+    if (save) fprintf(f, "%d\n", *value);
+    else if (fscanf(f, "%d", &read) == 1) *value = read;
+    fclose(f);
+}
+
+static void close_grid(void) {
+    if (!grid_window) return;
+    // norns lets go of the device first
+    dev_list_remove(DEV_TYPE_MONOME, vgrid_path(vgrid));
+    vgrid_close(vgrid);
+    vgrid = NULL;
+    SDL_DestroyWindow(grid_window);
+    grid_window = NULL;
+    memset(grid_held, 0, sizeof(grid_held));
+    grid_mouse_c = grid_mouse_r = -1;
+    skin.grid_open = 0;
+}
+
+static void open_grid(void) {
+    if (!grid_size) {
+        int keys = 128;
+        grid_setting(".vgrid-size", &keys, false);
+        grid_size = keys == 64 ? 1 : keys == 256 ? 3 : 2;
+    }
+    int cols = vgrid_sizes[grid_size][0], rows = vgrid_sizes[grid_size][1];
+    int w, h, x, y, mw, mh;
+    vgrid_skin_units(cols, rows, &w, &h);
+    double s = geom.s > 0 ? geom.s : 1; // as large as the norns is drawn
+    w = (int)(w * s);
+    h = (int)(h * s);
+    // under the norns window, or over its lower part if the screen ends first
+    SDL_GetWindowPosition(the_window, &x, &y);
+    SDL_GetWindowSize(the_window, &mw, &mh);
+    SDL_Rect area;
+    int at = y + mh + 32;
+    if (SDL_GetDisplayUsableBounds(SDL_GetWindowDisplayIndex(the_window), &area) == 0 && at + h > area.y + area.h) {
+        at = area.y + area.h - h > area.y + 32 ? area.y + area.h - h : area.y + 32;
+    }
+    grid_window = SDL_CreateWindow("grid", x + (mw - w) / 2, at, w, h, SDL_WINDOW_RESIZABLE);
+    if (!grid_window) {
+        fprintf(stderr, "window: virtual grid: %s\n", SDL_GetError());
+        return;
+    }
+    if (grid_user_turn < 0) {
+        int turn = 0;
+        grid_setting(".vgrid-turn", &turn, false);
+        grid_user_turn = turn & 3;
+    }
+    grid_turn = 0;
+    vgrid = vgrid_open("virtual grid", cols, rows, grid_changed, NULL);
+    dev_list_add(DEV_TYPE_MONOME, vgrid_path(vgrid), strdup("virtual grid"), NULL);
+    skin.grid_open = 1;
+    grid_redraw();
+}
+
+static bool grid_key_at(int x, int y, int *c, int *r) {
+    return vgrid_skin_hit(&grid_geom, x, y, c, r);
+}
+
+static void grid_press(int c, int r) {
+    if (grid_held[r][c] == 0) grid_send(c, r, 1);
+}
+
+// the left button lets go of c,r: up unless it is latched
+static void grid_let_go(int c, int r) {
+    grid_held[r][c] &= ~VGRID_HELD_MOUSE;
+    if (grid_held[r][c] == 0) grid_send(c, r, 0);
+}
+
+static void grid_button(const SDL_MouseButtonEvent *b) {
+    int c, r;
+    bool down = b->type == SDL_MOUSEBUTTONDOWN;
+    if (b->button == SDL_BUTTON_LEFT && down && grid_mouse_c < 0) {
+        SDL_Point at = {b->x, b->y};
+        if (SDL_PointInRect(&at, &grid_turn_button)) {
+            grid_user_turn = (grid_user_turn + 1) & 3;
+            grid_setting(".vgrid-turn", &grid_user_turn, true);
+            grid_redraw();
+            return;
+        }
+        int size = vgrid_skin_hit_size(&grid_geom, b->x, b->y);
+        if (size) {
+            // unplugged and plugged in again at that size
+            if (size != grid_size) {
+                static const int keys[4] = {0, 64, 128, 256};
+                close_grid();
+                grid_size = size;
+                int n = keys[size];
+                grid_setting(".vgrid-size", &n, true);
+                open_grid();
+                redraw();
+            }
+            return;
+        }
+    }
+    bool hit = grid_key_at(b->x, b->y, &c, &r);
+    bool ctrl = (SDL_GetModState() & KMOD_CTRL) != 0;
+    if (b->button == SDL_BUTTON_LEFT && !down && grid_mouse_c >= 0) {
+        grid_let_go(grid_mouse_c, grid_mouse_r);
+        grid_mouse_c = grid_mouse_r = -1;
+    } else if (b->button == SDL_BUTTON_LEFT && !ctrl && down && hit && grid_mouse_c < 0) {
+        // a latched key taken by the left button is let go on release
+        grid_press(c, r);
+        grid_held[r][c] = VGRID_HELD_MOUSE;
+        grid_mouse_c = c;
+        grid_mouse_r = r;
+    } else if ((b->button == SDL_BUTTON_RIGHT || ctrl) && down && hit) {
+        if (grid_held[r][c] & VGRID_HELD_LATCH) {
+            grid_held[r][c] &= ~VGRID_HELD_LATCH;
+            if (grid_held[r][c] == 0) grid_send(c, r, 0);
+        } else {
+            grid_press(c, r);
+            grid_held[r][c] |= VGRID_HELD_LATCH;
+        }
+    }
+    grid_redraw();
+}
+
+// dragging across keys plays them one after the other
+static void grid_motion(const SDL_MouseMotionEvent *m) {
+    int c, r;
+    if (grid_mouse_c < 0 || !grid_key_at(m->x, m->y, &c, &r) || (c == grid_mouse_c && r == grid_mouse_r)) return;
+    grid_let_go(grid_mouse_c, grid_mouse_r);
+    grid_press(c, r);
+    grid_held[r][c] |= VGRID_HELD_MOUSE;
+    grid_mouse_c = c;
+    grid_mouse_r = r;
+    grid_redraw();
+}
+
+// the events that belong to the grid window; false: not one of them
+static bool grid_handle(const SDL_Event &ev) {
+    if (ev.type == grid_event) {
+        grid_redraw();
+        return true;
+    }
+    if (!grid_window) return false;
+    Uint32 id = SDL_GetWindowID(grid_window);
+    if (ev.type == SDL_WINDOWEVENT && ev.window.windowID == id) {
+        if (ev.window.event == SDL_WINDOWEVENT_CLOSE) {
+            close_grid();
+            redraw(); // GRID goes dark
+        } else {
+            grid_redraw();
+        }
+    } else if ((ev.type == SDL_MOUSEBUTTONDOWN || ev.type == SDL_MOUSEBUTTONUP) && ev.button.windowID == id) {
+        grid_button(&ev.button);
+    } else if (ev.type == SDL_MOUSEMOTION && ev.motion.windowID == id) {
+        grid_motion(&ev.motion);
+    } else if (ev.type == SDL_MOUSEWHEEL && ev.wheel.windowID == id) {
+        // nothing on a grid turns
+    } else {
+        return false;
+    }
+    return true;
+}
+
+static void post_enc(int n, int delta) {
+    union event_data *ev = event_data_new(EVENT_ENC);
+    ev->enc.n = n;
+    ev->enc.delta = delta;
+    event_post(ev);
+}
+
+static void post_window_button(int n) {
+    union event_data *ev = event_data_new(EVENT_WINDOW_BUTTON);
+    ev->key.n = n;
+    ev->key.val = 1;
+    event_post(ev);
+}
+
+// the capture channel (1, 2, ...) that feeds one side of crone's input, 0 if none
+static int heard(const char *port) {
+    int ch = 0;
+    const char **peers = jack_client_get_port_connections(port);
+    for (int i = 0; peers && peers[i] && !ch; i++) sscanf(peers[i], "system:capture_%d", &ch);
+    if (peers) jack_client_free_port_list(peers);
+    return ch;
+}
+
+// right-click on MIC: which of the interface's inputs to hear (lua/core/menu.lua)
+static void input_menu(void) {
+    int count = 0, ch;
+    const char **ports = jack_client_get_output_ports();
+    for (int i = 0; ports && ports[i]; i++) {
+        if (sscanf(ports[i], "system:capture_%d", &ch) == 1 && ch > count) count = ch;
+    }
+    if (ports) jack_client_free_port_list(ports);
+
+    SDL_SysWMinfo info;
+    SDL_VERSION(&info.version);
+    if (!SDL_GetWindowWMInfo(the_window, &info)) return;
+    HWND hwnd = info.info.win.window;
+
+    const int left = heard("crone:input_1"), right = heard("crone:input_2");
+    HMENU menu = CreatePopupMenu(), mono = CreatePopupMenu();
+    char label[64];
+    AppendMenuA(menu, MF_STRING | (left ? 0 : MF_CHECKED), 7, "Off");
+    AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
+    // ids as menu.lua reads them; a button number is one byte
+    if (count > 155) count = 155;
+    for (int i = 1; i + 1 <= count; i += 2) {
+        snprintf(label, sizeof(label), "Inputs %d-%d", i, i + 1);
+        AppendMenuA(menu, MF_STRING | (left == i && right == i + 1 ? MF_CHECKED : 0), 10 + (i + 1) / 2, label);
+    }
+    for (int i = 1; i <= count; i++) {
+        snprintf(label, sizeof(label), "Input %d", i);
+        AppendMenuA(mono, MF_STRING | (left == i && right == i ? MF_CHECKED : 0), 100 + i, label);
+    }
+    AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
+    AppendMenuA(menu, MF_POPUP, (UINT_PTR)mono, "One input on both sides");
+
+    POINT at;
+    GetCursorPos(&at);
+    SetForegroundWindow(hwnd);
+    int picked = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, at.x, at.y, 0, hwnd, NULL);
+    DestroyMenu(menu); // and the submenu with it
+    if (picked) post_window_button(picked);
+}
+
+static int held_key, drag_enc, drag_x, drag_y;
+static double drag_acc;
+static bool drag_fader;
+
+// the OUT fader and MUTE: lua/core/menu.lua owns the level and shows it back
+static void run_lua(const char *line) {
+    union event_data *ev = event_data_new(EVENT_EXEC_CODE_LINE);
+    ev->exec_code_line.line = strdup(line);
+    event_post(ev);
+}
+
+static void fader_to(int y) {
+    skin.out_level = skin_fader_value(&geom, y);
+    skin.out_muted = 0;
+    redraw();
+    char line[64];
+    // thousandths, so that no locale puts a comma in the number
+    snprintf(line, sizeof(line), "_norns.output_fader(%d / 1000)", (int)(skin.out_level * 1000 + 0.5));
+    run_lua(line);
+}
+
+static void button_down(int x, int y, int clicks) {
+    int c = skin_hit(&geom, x, y);
+    if (c == SKIN_FADER) {
+        if (clicks >= 2) {
+            run_lua("_norns.output_reset()"); // double click: 0 dB
+        } else {
+            drag_fader = true;
+            SDL_CaptureMouse(SDL_TRUE);
+            fader_to(y);
+        }
+    } else if (c == SKIN_MUTE) {
+        run_lua("_norns.output_mute()");
+    } else if (c >= SKIN_PAGE1 && c <= SKIN_PAGE4) {
+        post_window_button(c - SKIN_PAGE1 + 1);
+    } else if (c == SKIN_MANUAL) {
+        post_window_button(5);
+    } else if (c == SKIN_GRID) {
+        if (grid_window) close_grid();
+        else open_grid();
+        redraw();
+    } else if (c == SKIN_MIC) {
+        post_window_button(6); // lua/core/menu.lua: live input on or off
+    } else if (c == SKIN_MAIDEN) {
+        ShellExecuteA(NULL, "open", "http://127.0.0.1:5000/maiden", NULL, NULL, SW_SHOWNORMAL);
+    } else if (c >= SKIN_K1 && c <= SKIN_K3) {
+        held_key = c - SKIN_K1 + 1;
+        post_key(held_key, 1);
+    } else if (c >= SKIN_E1 && c <= SKIN_E3) {
+        drag_enc = c - SKIN_E1 + 1;
+        drag_acc = 0;
+        drag_x = x;
+        drag_y = y;
+        SDL_CaptureMouse(SDL_TRUE);
+    }
+}
+
+static void button_up(void) {
+    if (held_key) post_key(held_key, 0);
+    held_key = 0;
+    if (drag_enc || drag_fader) SDL_CaptureMouse(SDL_FALSE);
+    drag_enc = 0;
+    drag_fader = false;
+}
+
+static void handle_key(const SDL_KeyboardEvent *k) {
+    window_key_event_t out;
+    if (!window_keys_process(&keys, (int)k->keysym.scancode, k->type == SDL_KEYDOWN, k->repeat,
+                             (k->keysym.mod & KMOD_ALT) != 0, (k->keysym.mod & KMOD_SHIFT) != 0, &out)) {
+        return;
+    }
+    // WK_HID (typing) needs the keyboard device, not ported yet
+    if (out.kind == WK_KEY) post_key(out.n, out.value);
+    else if (out.kind == WK_ENC) {
+        // one press is one step (lua/core/norns.lua); the drawn knob turns here
+        post_enc(out.n + 10, out.value);
+        skin.enc_ticks[out.n - 1] += out.value;
+        redraw();
+    }
+}
+
+static void handle_show(int kind, int n, int value) {
+    if (kind == SDL_BRIDGE_SHOW_PAGE) {
+        skin.page = n;
+    } else if (kind == SDL_BRIDGE_SHOW_OUT) {
+        if (!drag_fader) { // while held it is where the mouse is
+            skin.out_level = n / 1000.0;
+            skin.out_muted = value != 0;
+        }
+    } else if (kind == SDL_BRIDGE_SHOW_MIC) {
+        skin.input = n;
+    } else if (n >= 1 && n <= 3 && kind == SDL_BRIDGE_SHOW_KEY) {
+        skin.key_down[n - 1] = value != 0;
+    } else if (n >= 1 && n <= 3 && kind == SDL_BRIDGE_SHOW_ENC) {
+        skin.enc_ticks[n - 1] += value;
+    } else {
+        return;
+    }
+    redraw();
+}
+
+void sdl_bridge_init(void) {
+    window_keys_init(&keys);
+    // no typing keyboard yet, so the computer keys always drive K1-3 / E1-3
+    keys.norns_mode = 1;
+    skin.input = SKIN_INPUT_OFF;
+    SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+    SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
+    SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
+    if (SDL_Init(SDL_INIT_VIDEO) != 0) fprintf(stderr, "window: SDL_Init failed: %s\n", SDL_GetError());
+    create_event = SDL_RegisterEvents(4);
+    grid_event = create_event + 3;
+    frame_event = create_event + 1;
+    show_event = create_event + 2;
+}
+
+// the window thread; returns when the window is closed
+void sdl_bridge_run(void) {
+    SDL_Event ev;
+    while (SDL_WaitEvent(&ev)) {
+        if (grid_handle(ev)) continue;
+        // with the grid open, closing the norns window is not yet SDL_QUIT
+        if (ev.type == SDL_WINDOWEVENT && ev.window.event == SDL_WINDOWEVENT_CLOSE) return;
+        if (ev.type == create_event) {
+            int w, h;
+            skin_units(&w, &h);
+            SDL_Window *win = SDL_CreateWindow((const char *)ev.user.data1, SDL_WINDOWPOS_CENTERED,
+                                               SDL_WINDOWPOS_CENTERED, w, h, SDL_WINDOW_RESIZABLE);
+            pthread_mutex_lock(&lock);
+            the_window = created = win;
+            create_done = true;
+            pthread_cond_signal(&done_cond);
+            pthread_mutex_unlock(&lock);
+            redraw();
+        } else if (ev.type == frame_event) {
+            redraw(true);
+        } else if (ev.type == show_event) {
+            handle_show(ev.user.code, (int)(intptr_t)ev.user.data1, (int)(intptr_t)ev.user.data2);
+        } else if (ev.type == SDL_WINDOWEVENT) {
+            redraw();
+        } else if (ev.type == SDL_QUIT) {
+            return;
+        } else if (ev.type == SDL_KEYDOWN || ev.type == SDL_KEYUP) {
+            handle_key(&ev.key);
+        } else if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_LEFT) {
+            button_down(ev.button.x, ev.button.y, ev.button.clicks);
+        } else if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_RIGHT) {
+            if (skin_hit(&geom, ev.button.x, ev.button.y) == SKIN_MIC) input_menu();
+        } else if (ev.type == SDL_MOUSEBUTTONUP && ev.button.button == SDL_BUTTON_LEFT) {
+            button_up();
+        } else if (ev.type == SDL_MOUSEMOTION && drag_fader) {
+            fader_to(ev.motion.y);
+        } else if (ev.type == SDL_MOUSEMOTION && drag_enc) {
+            // up and right turn clockwise
+            drag_acc += ((ev.motion.x - drag_x) - (ev.motion.y - drag_y)) / (geom.s > 0 ? geom.s : 1);
+            drag_x = ev.motion.x;
+            drag_y = ev.motion.y;
+            int ticks = (int)(drag_acc / 5.0);
+            if (ticks) {
+                drag_acc -= ticks * 5.0;
+                post_enc(drag_enc, ticks);
+            }
+        } else if (ev.type == SDL_MOUSEWHEEL && ev.wheel.y) {
+            int x, y;
+            SDL_GetMouseState(&x, &y);
+            int c = skin_hit(&geom, x, y);
+            if (c == SKIN_FADER || c == SKIN_MUTE) {
+                char line[48];
+                snprintf(line, sizeof(line), "_norns.output_step(%d)", ev.wheel.y);
+                run_lua(line);
+                continue;
+            }
+            post_enc(c >= SKIN_E1 && c <= SKIN_E3 ? c - SKIN_E1 + 1 : skin_nearest_enc(&geom, x, y), ev.wheel.y);
+        }
+    }
+}
