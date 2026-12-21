@@ -1,0 +1,56 @@
+# Windows port: what was done, step by step
+
+Work log for the `windows-port` branch, on top of Verdandi 0.1.11 (the macOS port of norns).
+Building is described in `README.md`, setting up and using it in `SETUP.md`.
+
+## 1. Getting norns to run
+- matron, crone and ws-wrapper build with MSYS2 UCRT64 (clang, CMake, Ninja).
+- A Windows platform layer (`matron/src/platform/windows`) stands in for the macOS and Linux parts.
+- scsynth is built with MSVC (`build-scsynth-msvc.ps1`); audio goes through JACK2.
+- `/home/we` paths are translated in Lua (`lua/core/virtual_home.lua`).
+- The maiden editor runs with a small patch (`patches/maiden-windows.patch`).
+
+## 2. Audio, MIDI and grid
+- Audio device, sample rate (44.1 kHz works) and buffer size picker; live input with a choice of inputs.
+- MIDI through WinMM, a monome grid over its serial port.
+- DAW tempo sync.
+
+## 3. Window and controls
+- On-screen norns; the computer keyboard works the keys and encoders (arrows and Enter for menus).
+- A virtual grid window (64/128/256, latch on right-click, TURN for scripts that use it sideways).
+  With no real grid connected it takes slot 1.
+- A separate screen refresh thread, and merged redraws so busy scripts no longer freeze the window.
+
+## 4. Plugin and packaging
+- VST3 instrument and effect, with a panel of 16 knobs that send MIDI CC.
+- `Start Verdandi.exe` launcher; `make-package.sh` makes a self-contained zip.
+
+## 5. Fixes found by running scripts
+- Asking whether a folder exists (`io.open` on a folder) works as on norns.
+- Script chunk names keep their `/home/we` path.
+- Scripts that draw in `refresh()` no longer show a black screen.
+- `/tmp` means one folder (`%TEMP%/norns-tmp`) for Lua and the shell.
+  (matron already runs `os.execute` and `io.popen` in bash; do not wrap them again.)
+
+## 6. Add-ons installed on the development PC (not part of this repository)
+These are third-party downloads that live beside the repository:
+- sc3-plugins 3.14.1, and mi-UGens, f0plugins, XPlayBuf, super-bufrd, IBufWr, pulseptr,
+  triangleptr, supercollider-cd-skip and portedplugins, in `dust/plugins`.
+- BBCut2 2.1 (https://composerprogrammer.com/code/bbcut2.1.tar.gz, GPL): its class folder goes in
+  `dust/plugins/bbcut2`. Remove AnalyseEvents2, AutoTrack and DrumTrack: sc3-plugins has them.
+- audiowaveform 1.10.2 for Windows (bbc/audiowaveform), for paracosms: put the exe in
+  `../deps-win/audiowaveform/` as `audiowaveform-real.exe`, next to `extras/audiowaveform/audiowaveform`.
+
+## 7. Extras kept here
+- `extras/beatrepeat/`: a test script for BBCut2. Copy the folder to `dust/code/`.
+- `extras/audiowaveform/audiowaveform`: wrapper that lets the Windows build read `.dat` files.
+
+## Change made to a user script (not in this repository)
+- form_without_matter: two `include` paths (`lib/parameters.lua`, `lib/norns_ui.lua`) no longer
+  start with `norns.state.shortname`.
+
+## Not yet verified or done
+- `make-package.sh` has not been run since the add-ons and last fixes, and does not yet include
+  `../deps-win/audiowaveform`.
+- The screen refresh fix and one-press menu keys have not been confirmed in use.
+- paracosms waveforms have not been confirmed in the running app.

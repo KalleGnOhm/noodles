@@ -1,0 +1,13 @@
+#!/bin/sh
+# audiowaveform 1.10.2 for Windows fails to read a .dat given by its full path ("Failed to read
+# data file"); by name from its own folder it works. paracosms' other paths are full ones.
+exe="$(cd "${0%/*}" && pwd)/audiowaveform-real.exe"
+n=$#; prev=
+while [ $n -gt 0 ]; do
+    a=$1; shift; n=$((n - 1))
+    if [ "$prev" = -i ]; then
+        case $a in *.dat) case $a in */*) cd "${a%/*}" || exit 1; a=${a##*/};; esac;; esac
+    fi
+    set -- "$@" "$a"; prev=$a
+done
+exec "$exe" "$@"
