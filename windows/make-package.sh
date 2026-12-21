@@ -37,7 +37,7 @@ cp ../deps-win/build-msvc/server/scsynth/{scsynth.exe,sndfile.dll,libfftw3f-3.dl
 cp "$sc"/{vorbisenc,vorbis,ogg,FLAC,opus,mpg123,libmp3lame}.dll "$s/" # what sndfile.dll needs
 cp "$libjack" "$redist"/{vcruntime140.dll,vcruntime140_1.dll,msvcp140.dll} "$s/"
 cp -r build-windows/SoftNorns.vst3 "$out/vst3/"
-cp "build-windows/Start SoftNorns.exe" "$out/"
+cp "build-windows/launcher/SoftNorns.exe" "$out/"
 cp "windows/Install plugin.cmd" "$out/"
 
 echo "== audio server"

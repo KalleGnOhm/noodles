@@ -107,7 +107,7 @@ bool save(const std::wstring &path, const Settings &s) {
 bool settings_menu(HWND owner) {
     const wchar_t *env = _wgetenv(L"SOFTNORNS_SETTINGS");
     if (!env || !*env) {
-        MessageBoxW(owner, L"Start SoftNorns with \"Start SoftNorns.exe\" to change the soundcard here.", L"SoftNorns",
+        MessageBoxW(owner, L"Start SoftNorns with the SoftNorns.exe in the project folder to change the soundcard here.", L"SoftNorns",
                     MB_OK | MB_ICONINFORMATION);
         return false;
     }

@@ -2,7 +2,7 @@
 
 1. Unzip to a short folder such as `C:\SoftNorns`, on your own disk (not a USB stick).
 2. Install your soundcard maker's **ASIO driver** if it has one.
-3. Double-click **Start SoftNorns.exe**. These programs are not signed, so Windows may warn you:
+3. Double-click **SoftNorns.exe**. These programs are not signed, so Windows may warn you:
    **More info > Run anyway**, if you trust the person who sent them.
 4. If the Windows firewall asks, SoftNorns only needs to talk to itself on your PC.
 

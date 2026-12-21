@@ -8,7 +8,7 @@
 #define SN_REMOTE_PORT 10204
 #define SN_SCREEN_NAME "Local\\SoftNornsScreen"
 #define SN_RUNNING_NAME "Local\\SoftNornsRunning"   // held by SoftNorns
-#define SN_LAUNCHER_NAME "Local\\SoftNornsLauncher" // held by "Start SoftNorns.exe"
+#define SN_LAUNCHER_NAME "Local\\SoftNornsLauncher" // held by "SoftNorns.exe"
 #define SN_REG_KEY "Software\\SoftNorns"            // HKCU; "Launcher": path of that program
 #define SN_REG_VALUE "Launcher"
 

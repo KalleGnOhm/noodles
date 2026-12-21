@@ -49,7 +49,7 @@ class RemoteView {
 
     static bool running() { return held(SN_RUNNING_NAME); }
 
-    // start "Start SoftNorns.exe" unless it or norns runs already
+    // start "SoftNorns.exe" unless it or norns runs already
     static void launch() {
         static DWORD last = 0;
         if (running() || held(SN_LAUNCHER_NAME) || (last && GetTickCount() - last < 15000)) return;

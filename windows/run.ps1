@@ -77,7 +77,11 @@ $env:PATH = "$(Split-Path $Scsynth);$Msys\ucrt64\bin;$Jack;$Jack\tools;$SuperCol
 # command line tools scripts call by name (paracosms draws waveforms with audiowaveform)
 if (Test-Path "$repo\..\deps-win\audiowaveform") { $env:PATH = "$((Resolve-Path "$repo\..\deps-win\audiowaveform").Path);$env:PATH" }
 
-if (Get-Process jackd, SoftNorns -ErrorAction SilentlyContinue | Where-Object { -not $_.HasExited }) { throw 'JACK or SoftNorns is already running' }
+# by path for norns: the starter is called SoftNorns.exe too
+if (Get-Process jackd, SoftNorns -ErrorAction SilentlyContinue |
+    Where-Object { -not $_.HasExited -and ($_.Name -eq 'jackd' -or $_.Path -like '*\build-windows\SoftNorns.exe') }) {
+    throw 'JACK or SoftNorns is already running'
+}
 
 function Start-Logged($exe, $argList, $name, $dir) {
     $p = @{ FilePath = $exe; WorkingDirectory = $dir; PassThru = $true; WindowStyle = 'Hidden'

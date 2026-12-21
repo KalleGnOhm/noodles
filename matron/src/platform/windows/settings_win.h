@@ -1,5 +1,5 @@
 // the SETUP button's menu: soundcard, buffer size and sample rate, kept in the file
-// "Start SoftNorns.exe" reads (SOFTNORNS_SETTINGS names it)
+// "SoftNorns.exe" reads (SOFTNORNS_SETTINGS names it)
 #pragma once
 
 #include <windows.h>

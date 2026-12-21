@@ -6,7 +6,7 @@ An unofficial port and a work in progress, based on
 
 ## Start it
 
-1. Double-click **Start SoftNorns.exe**.
+1. Double-click **SoftNorns.exe**.
 2. The first time, type the number of your soundcard, then pick 44100 or 48000 Hz and a
    buffer size (256 is usual).
    To choose again later, press any key within 3 seconds of starting.

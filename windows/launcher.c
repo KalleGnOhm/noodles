@@ -1,5 +1,5 @@
 /*
- * "Start SoftNorns.exe": double-click instead of typing the run.ps1 command. it lives in the
+ * "SoftNorns.exe": double-click instead of typing the run.ps1 command. it lives in the
  * folder that holds the repository (softnorns\, earlier verdandi\). it has no window of its own: what run.ps1 says
  * goes to norns-home\launcher.log. the soundcard, sample rate and buffer size are in
  * softnorns-device.txt beside it, written by choose-device.ps1 on the first start and by the

@@ -71,7 +71,7 @@ These are third-party downloads that live beside the repository:
 ## Not yet verified or done
 - `make-package.sh` has not been run since the add-ons and last fixes, and does not yet include
   `../deps-win/audiowaveform`.
-- `Start SoftNorns.exe` opens no console window. A SETUP button (`settings_win.cc`) picks the
+- `SoftNorns.exe` opens no console window. A SETUP button (`settings_win.cc`) picks the
   soundcard, buffer size and sample rate, and SoftNorns restarts to use them.
 - The VST3 plugin draws the same window as SoftNorns, with the 16 knobs under it.
 - The plugin's knobs are behind an arrow in the corner, and send 14-bit CC (n and n+32).

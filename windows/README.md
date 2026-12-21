@@ -40,7 +40,7 @@ libmonome, built from `..\deps-win\libmonome` (monome/libmonome at the commit
 Close serialosc and other programs using the device first.
 
 ## Start by double-click
-`ninja -C build-windows launcher` builds `Start SoftNorns.exe`; copy it to the folder that holds
+`ninja -C build-windows launcher` builds `launcher/SoftNorns.exe`; copy it to the folder that holds
 this repository. On the first start it asks for the soundcard, sample rate and buffer size (`choose-device.ps1`)
 and saves them in `softnorns-device.txt` beside it. Later they are changed with SETUP in the norns
 window, which restarts SoftNorns. The launcher has no window; what run.ps1 prints is in
