@@ -17,13 +17,14 @@
 #define NB_MAGIC 0x4e524e32u // 'NRN2'
 #define NB_PORT 10200        // bridge port on 127.0.0.1 (env NORNS_AUV3_PORT)
 #define NB_MIDI_PORT 10201   // Windows: DAW MIDI from the bridge to matron (env NORNS_DAW_MIDI_PORT)
+#define NB_MIDI_OUT_PORT 10203 // Windows: matron's "virtual" MIDI output to the bridge (env NORNS_DAW_MIDI_OUT_PORT)
 #define NB_BLOCK 128         // frames per audio packet
 #define NB_CHANNELS 2
 #define NB_MAX_MIDI 1024
 
 enum {
     NB_AUDIO = 1, // AU -> bridge: DAW input; bridge -> AU: norns output (same seq, same frames)
-    NB_MIDI = 2,  // AU -> bridge: raw MIDI bytes (count in frames)
+    NB_MIDI = 2,  // raw MIDI bytes (count in frames); Windows also sends it bridge -> plugin
     NB_BYE = 3,   // AU -> bridge: stopped rendering
 };
 

@@ -16,6 +16,8 @@
 
 // bridge_protocol.h NB_MIDI_PORT
 #define DAW_MIDI_PORT 10201
+// bridge_protocol.h NB_MIDI_OUT_PORT
+#define DAW_MIDI_OUT_PORT 10203
 
 #define MIDI_QUEUE_SIZE 4096
 #define SYSEX_SIZE 1024
@@ -266,7 +268,16 @@ ssize_t dev_midi_send(void *self, uint8_t *data, size_t n) {
     struct dev_midi *midi = (struct dev_midi *)self;
     struct winmm_port *p = midi->port;
     if (p == NULL) {
-        return (ssize_t)n; // the virtual port
+        // the virtual port: to the plugin or module, through the bridge
+        const char *env = getenv("NORNS_DAW_MIDI_OUT_PORT");
+        struct sockaddr_in addr = {};
+        addr.sin_family = AF_INET;
+        addr.sin_port = htons(env ? atoi(env) : DAW_MIDI_OUT_PORT);
+        addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        if (daw_socket != INVALID_SOCKET && n <= 1024) {
+            sendto(daw_socket, (const char *)data, (int)n, 0, (struct sockaddr *)&addr, sizeof(addr));
+        }
+        return (ssize_t)n;
     }
     if (p->out == NULL) {
         if (p == keys_port) {

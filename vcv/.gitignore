@@ -1,0 +1,5 @@
+plugin.dll
+src/*.o
+build/
+dist/
+dep/

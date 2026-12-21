@@ -1,0 +1,345 @@
+// SoftNorns in VCV Rack: audio in and out, notes both ways as V/Oct + gate + velocity, and
+// Rack's clock as norns' "host" clock source. the norns itself runs beside Rack.
+#include <rack.hpp>
+
+#include <atomic>
+#include <cmath>
+
+#include "link.h"
+
+using namespace rack;
+
+Plugin *pluginInstance;
+
+static const int BLOCK_MAX = 2048;
+
+struct SoftNorns : Module {
+    enum ParamId { PARAMS_LEN };
+    enum InputId { IN_L, IN_R, CLOCK, RESET, VOCT, GATE, VEL, INPUTS_LEN };
+    enum OutputId { OUT_L, OUT_R, VOCT_OUT, GATE_OUT, VEL_OUT, OUTPUTS_LEN };
+    enum LightId { LINK_LIGHT, BUSY_LIGHT, LIGHTS_LEN };
+
+    NornsLink *link = link_new();
+    std::atomic<bool> ready{false};
+    float sampleRate = 48000.f;
+
+    // one engine block on its way there and the previous answer on its way out
+    float inL[BLOCK_MAX] = {}, inR[BLOCK_MAX] = {}, outL[BLOCK_MAX] = {}, outR[BLOCK_MAX] = {};
+    int fill = 0, block = 256;
+
+    // clock
+    int ppqn = 4;
+    dsp::SchmittTrigger clockTrigger, resetTrigger;
+    double sincePulse = 0, period = 0, beat = 0, blockBeat = 0;
+    bool counting = false; // a first pulse has come
+    long pulses = 0;
+
+    // notes into norns
+    dsp::SchmittTrigger gates[16];
+    int held[16], wait[16] = {};
+    int channel = 0; // MIDI channel, from 0
+
+    // notes from norns
+    int voices = 4, next = 0;
+    int note[16] = {};
+    float vel[16] = {};
+    bool on[16] = {};
+    float retrigger[16] = {};
+    uint8_t status = 0, data[2] = {};
+    int have = 0;
+
+    SoftNorns() {
+        config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
+        configInput(IN_L, "Left");
+        configInput(IN_R, "Right (left when empty)");
+        configInput(CLOCK, "Clock");
+        configInput(RESET, "Clock reset");
+        configInput(VOCT, "Note pitch (V/Oct)");
+        configInput(GATE, "Note gate");
+        configInput(VEL, "Note velocity (0-10 V)");
+        configOutput(OUT_L, "Left");
+        configOutput(OUT_R, "Right");
+        configOutput(VOCT_OUT, "Pitch from norns (V/Oct)");
+        configOutput(GATE_OUT, "Gate from norns");
+        configOutput(VEL_OUT, "Velocity from norns");
+        for (int &h : held) h = -1;
+    }
+
+    ~SoftNorns() {
+        link_free(link);
+    }
+
+    void connectNorns() {
+        ready = link_start(link, sampleRate);
+    }
+
+    void onSampleRateChange(const SampleRateChangeEvent &e) override {
+        ready = false;
+        sampleRate = e.sampleRate;
+        connectNorns();
+    }
+
+    void send(int kind, int a, int b) {
+        uint8_t m[3] = {(uint8_t)(kind | channel), (uint8_t)a, (uint8_t)b};
+        link_midi(link, m, 3);
+    }
+
+    void notesIn(const ProcessArgs &args) {
+        int channels = inputs[GATE].getChannels();
+        for (int c = 0; c < 16; c++) {
+            gates[c].process(c < channels ? inputs[GATE].getVoltage(c) : 0.f, 0.1f, 1.f);
+            if (gates[c].isHigh() && held[c] < 0) {
+                // a sequencer's pitch may arrive a little after its gate
+                if (++wait[c] < (int)(args.sampleRate * 0.001f)) continue;
+                held[c] = clamp((int)std::round(inputs[VOCT].getPolyVoltage(c) * 12.f) + 60, 0, 127);
+                int v = 100;
+                if (inputs[VEL].isConnected()) v = clamp((int)std::round(inputs[VEL].getPolyVoltage(c) * 12.7f), 1, 127);
+                send(0x90, held[c], v);
+            } else if (!gates[c].isHigh()) {
+                wait[c] = 0;
+                if (held[c] >= 0) {
+                    send(0x80, held[c], 0);
+                    held[c] = -1;
+                }
+            }
+        }
+    }
+
+    void message() {
+        int kind = status & 0xf0;
+        if (kind == 0x90 && data[1] > 0) {
+            // the same note again, a free voice, or the next in turn
+            int v = -1;
+            for (int i = 0; i < voices && v < 0; i++)
+                if (on[i] && note[i] == data[0]) v = i;
+            for (int i = 0; i < voices && v < 0; i++)
+                if (!on[(next + i) % voices]) v = (next + i) % voices;
+            if (v < 0) v = next % voices;
+            next = (v + 1) % voices;
+            if (on[v]) retrigger[v] = 0.001f;
+            note[v] = data[0];
+            vel[v] = data[1] / 12.7f;
+            on[v] = true;
+        } else if (kind == 0x80 || kind == 0x90) {
+            for (int i = 0; i < 16; i++)
+                if (note[i] == data[0]) on[i] = false;
+        } else if (kind == 0xb0 && (data[0] == 120 || data[0] == 123)) {
+            for (bool &o : on) o = false;
+        }
+    }
+
+    void parse(uint8_t b) {
+        if (b >= 0xf8) return; // real time
+        if (b & 0x80) {
+            status = b < 0xf0 ? b : 0;
+            have = 0;
+            return;
+        }
+        if (!status) return;
+        data[have++] = b;
+        int kind = status & 0xf0;
+        if (have >= (kind == 0xc0 || kind == 0xd0 ? 1 : 2)) {
+            message();
+            have = 0;
+        }
+    }
+
+    void clockIn(const ProcessArgs &args) {
+        if (resetTrigger.process(inputs[RESET].getVoltage(), 0.1f, 1.f)) {
+            pulses = 0;
+            counting = false;
+            beat = 0;
+        }
+        sincePulse += args.sampleTime;
+        if (clockTrigger.process(inputs[CLOCK].getVoltage(), 0.1f, 1.f)) {
+            if (counting) {
+                period = sincePulse;
+                pulses++;
+            }
+            counting = true;
+            sincePulse = 0;
+            beat = (double)pulses / ppqn;
+        } else if (running() && beat < (pulses + 0.999) / ppqn) {
+            beat += args.sampleTime / (period * ppqn);
+        }
+    }
+
+    // no pulse for two seconds: stopped
+    bool running() const {
+        return counting && period > 0 && sincePulse < 2.0 && sincePulse < period * 2.5;
+    }
+
+    void process(const ProcessArgs &args) override {
+        bool ok = ready;
+        lights[BUSY_LIGHT].setBrightness(ok ? 0.f : 1.f);
+        if (!ok) {
+            lights[LINK_LIGHT].setBrightness(0.f);
+            return;
+        }
+        notesIn(args);
+        clockIn(args);
+
+        if (fill == 0) {
+            block = clamp(APP->engine->getBlockFrames(), 16, BLOCK_MAX);
+            blockBeat = beat;
+        }
+        float l = inputs[IN_L].getVoltageSum() / 5.f;
+        inL[fill] = l;
+        inR[fill] = inputs[IN_R].isConnected() ? inputs[IN_R].getVoltageSum() / 5.f : l;
+        outputs[OUT_L].setVoltage(outL[fill] * 5.f);
+        outputs[OUT_R].setVoltage(outR[fill] * 5.f);
+        if (++fill >= block) {
+            fill = 0;
+            double tempo = period > 0 ? 60.0 / (period * ppqn) : 0;
+            link_process(link, inL, inR, outL, outR, block, running(), tempo, blockBeat);
+            bool up = link_connected(link);
+            if (!up) {
+                std::fill(outL, outL + block, 0.f);
+                std::fill(outR, outR + block, 0.f);
+            }
+            lights[LINK_LIGHT].setBrightness(up ? 1.f : 0.f);
+
+            uint8_t midi[256];
+            for (size_t n; (n = link_midi_from_norns(link, midi, sizeof(midi))) > 0;)
+                for (size_t i = 0; i < n; i++) parse(midi[i]);
+        }
+
+        outputs[VOCT_OUT].setChannels(voices);
+        outputs[GATE_OUT].setChannels(voices);
+        outputs[VEL_OUT].setChannels(voices);
+        for (int i = 0; i < voices; i++) {
+            if (retrigger[i] > 0) retrigger[i] -= args.sampleTime;
+            outputs[VOCT_OUT].setVoltage((note[i] - 60) / 12.f, i);
+            outputs[GATE_OUT].setVoltage(on[i] && retrigger[i] <= 0 ? 10.f : 0.f, i);
+            outputs[VEL_OUT].setVoltage(vel[i], i);
+        }
+    }
+
+    json_t *dataToJson() override {
+        json_t *root = json_object();
+        json_object_set_new(root, "ppqn", json_integer(ppqn));
+        json_object_set_new(root, "voices", json_integer(voices));
+        json_object_set_new(root, "channel", json_integer(channel));
+        return root;
+    }
+
+    void dataFromJson(json_t *root) override {
+        if (json_t *j = json_object_get(root, "ppqn")) ppqn = clamp((int)json_integer_value(j), 1, 48);
+        if (json_t *j = json_object_get(root, "voices")) voices = clamp((int)json_integer_value(j), 1, 16);
+        if (json_t *j = json_object_get(root, "channel")) channel = clamp((int)json_integer_value(j), 0, 15);
+    }
+};
+
+// jack positions (mm) and the words over them, on a 10 HP panel
+static const float COL[3] = {9.f, 25.4f, 41.8f};
+
+struct Labels : TransparentWidget {
+    void text(NVGcontext *vg, float x, float y, float size, const char *s) {
+        Vec p = mm2px(Vec(x, y));
+        nvgFontSize(vg, size);
+        nvgText(vg, p.x, p.y, s, NULL);
+    }
+    void draw(const DrawArgs &args) override {
+        std::shared_ptr<window::Font> font = APP->window->loadFont(asset::system("res/fonts/ShareTechMono-Regular.ttf"));
+        if (!font) return;
+        nvgFontFaceId(args.vg, font->handle);
+        nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+        nvgFillColor(args.vg, nvgRGB(0xff, 0xff, 0xff));
+        text(args.vg, 25.4f, 10.f, 15, "SoftNorns");
+        nvgFillColor(args.vg, nvgRGB(0x9a, 0x9d, 0xa3));
+        text(args.vg, COL[0], 23.f, 10, "IN L");
+        text(args.vg, COL[1], 23.f, 10, "IN R");
+        text(args.vg, COL[0], 43.f, 10, "CLOCK");
+        text(args.vg, COL[1], 43.f, 10, "RESET");
+        text(args.vg, COL[0], 63.f, 10, "V/OCT");
+        text(args.vg, COL[1], 63.f, 10, "GATE");
+        text(args.vg, COL[2], 63.f, 10, "VEL");
+        nvgFillColor(args.vg, nvgRGB(0xff, 0xb0, 0x4a));
+        text(args.vg, 25.4f, 82.f, 10, "FROM NORNS");
+        nvgFillColor(args.vg, nvgRGB(0x9a, 0x9d, 0xa3));
+        text(args.vg, COL[0], 87.f, 10, "V/OCT");
+        text(args.vg, COL[1], 87.f, 10, "GATE");
+        text(args.vg, COL[2], 87.f, 10, "VEL");
+        text(args.vg, COL[0], 106.f, 10, "OUT L");
+        text(args.vg, COL[1], 106.f, 10, "OUT R");
+        text(args.vg, COL[2], 23.f, 10, "LINK");
+        text(args.vg, COL[2], 43.f, 10, "BUSY");
+    }
+};
+
+struct SoftNornsWidget : ModuleWidget {
+    double retryAt = 0;
+
+    SoftNornsWidget(SoftNorns *module) {
+        setModule(module);
+        setPanel(createPanel(asset::plugin(pluginInstance, "res/SoftNorns.svg")));
+        Labels *labels = new Labels;
+        labels->box.size = box.size;
+        addChild(labels);
+
+        auto in = [&](int col, float y, int id) {
+            addInput(createInputCentered<PJ301MPort>(mm2px(Vec(COL[col], y)), module, id));
+        };
+        auto out = [&](int col, float y, int id) {
+            addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(COL[col], y)), module, id));
+        };
+        in(0, 31, SoftNorns::IN_L);
+        in(1, 31, SoftNorns::IN_R);
+        in(0, 51, SoftNorns::CLOCK);
+        in(1, 51, SoftNorns::RESET);
+        in(0, 71, SoftNorns::VOCT);
+        in(1, 71, SoftNorns::GATE);
+        in(2, 71, SoftNorns::VEL);
+        out(0, 95, SoftNorns::VOCT_OUT);
+        out(1, 95, SoftNorns::GATE_OUT);
+        out(2, 95, SoftNorns::VEL_OUT);
+        out(0, 114, SoftNorns::OUT_L);
+        out(1, 114, SoftNorns::OUT_R);
+        addChild(createLightCentered<MediumLight<YellowLight>>(mm2px(Vec(COL[2], 31)), module, SoftNorns::LINK_LIGHT));
+        addChild(createLightCentered<MediumLight<RedLight>>(mm2px(Vec(COL[2], 51)), module, SoftNorns::BUSY_LIGHT));
+    }
+
+    // somebody else had norns: try again now and then
+    void step() override {
+        SoftNorns *m = dynamic_cast<SoftNorns *>(module);
+        if (m && !m->ready && system::getTime() > retryAt) {
+            retryAt = system::getTime() + 1.0;
+            m->connectNorns();
+        }
+        ModuleWidget::step();
+    }
+
+    void appendContextMenu(Menu *menu) override {
+        SoftNorns *m = dynamic_cast<SoftNorns *>(module);
+        if (!m) return;
+        menu->addChild(new MenuSeparator);
+        menu->addChild(createIndexSubmenuItem(
+            "Clock pulses per beat", {"1", "2", "4", "24"},
+            [=]() { return m->ppqn == 1 ? 0 : m->ppqn == 2 ? 1 : m->ppqn == 4 ? 2 : 3; },
+            [=](int i) {
+                static const int v[] = {1, 2, 4, 24};
+                m->ppqn = v[i];
+                m->pulses = 0;
+                m->counting = false;
+            }));
+        menu->addChild(createIndexSubmenuItem(
+            "Voices from norns", {"1", "2", "4", "8", "16"},
+            [=]() { return m->voices == 1 ? 0 : m->voices == 2 ? 1 : m->voices == 4 ? 2 : m->voices == 8 ? 3 : 4; },
+            [=](int i) {
+                static const int v[] = {1, 2, 4, 8, 16};
+                for (bool &o : m->on) o = false;
+                m->next = 0;
+                m->voices = v[i];
+            }));
+        std::vector<std::string> channels;
+        for (int i = 1; i <= 16; i++) channels.push_back(string::f("%d", i));
+        menu->addChild(createIndexPtrSubmenuItem("MIDI channel to norns", channels, &m->channel));
+    }
+};
+
+Model *modelSoftNorns = createModel<SoftNorns, SoftNornsWidget>("SoftNorns");
+
+void init(Plugin *p) {
+    pluginInstance = p;
+    p->addModel(modelSoftNorns);
+}

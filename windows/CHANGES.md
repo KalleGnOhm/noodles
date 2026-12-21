@@ -33,6 +33,9 @@ names, plugin IDs and internal identifiers keep the old name. Older entries say 
   has keycap buttons, larger knobs, E2/E3 and K2/K3 centred, and the name under the screen. Arc knobs turn
   by dragging up and down.
 
+- VCV Rack module (`vcv/`), using the plugin's bridge; norns' "virtual" MIDI output now goes back through
+  the bridge (UDP 10203).
+
 ## 4. Plugin and packaging
 - VST3 instrument and effect, with a panel of 16 knobs that send MIDI CC.
 - `Start Verdandi.exe` launcher; `make-package.sh` makes a self-contained zip.

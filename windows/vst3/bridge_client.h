@@ -271,6 +271,9 @@ class Bridge {
     double tempo() const { return tempo_.load(); }
     bool playing() const { return playing_.load(); }
 
+    // MIDI norns sent to its virtual port (the reader of these is one thread)
+    size_t midiFromNorns(uint8_t *out, size_t max) { return fromNorns_.pop(out, max); }
+
     // render thread
     void midi(const uint8_t *bytes, size_t n) { midi_.push(bytes, n); }
 
@@ -456,6 +459,14 @@ class Bridge {
         uint8_t pkt[NB_MAX_PACKET];
         while (running_) {
             int got = recv(sock_, (char *)pkt, sizeof(pkt), 0);
+            if (got > (int)sizeof(nb_header_t)) {
+                nb_header_t h;
+                memcpy(&h, pkt, sizeof(h));
+                if (h.magic == NB_MAGIC && h.type == NB_MIDI && got == (int)sizeof(h) + h.frames) {
+                    fromNorns_.push(pkt + sizeof(h), h.frames);
+                    continue;
+                }
+            }
             if (got == (int)(sizeof(nb_header_t) + NB_AUDIO_BYTES(NB_BLOCK))) {
                 nb_header_t h;
                 memcpy(&h, pkt, sizeof(h));
@@ -486,7 +497,7 @@ class Bridge {
     }
 
     FrameRing toNorns_;
-    ByteRing midi_;
+    ByteRing midi_, fromNorns_;
     TransportRing transport_;
     std::vector<float> outL_, outR_;
     std::vector<std::atomic<int64_t>> tag_;

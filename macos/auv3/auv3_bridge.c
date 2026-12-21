@@ -291,6 +291,41 @@ static void midi_forward(const uint8_t *bytes, int n) {
     }
 }
 
+// the other way: what norns sends to its virtual port goes to the plugin that is connected
+static int plugin_sock = -1;
+static _Atomic uint32_t plugin_port = 0; // network byte order, 0: nobody
+
+static DWORD WINAPI midi_return(LPVOID arg) {
+    (void)arg;
+    int in = (int)socket(AF_INET, SOCK_DGRAM, 0);
+    struct sockaddr_in addr = {0};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(getenv("NORNS_DAW_MIDI_OUT_PORT") ? atoi(getenv("NORNS_DAW_MIDI_OUT_PORT")) : NB_MIDI_OUT_PORT);
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (bind(in, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
+        fprintf(stderr, "auv3_bridge: no MIDI from norns (port in use)\n");
+        return 0;
+    }
+    uint8_t pkt[sizeof(nb_header_t) + NB_MAX_MIDI];
+    for (;;) {
+        int n = recv(in, (char *)pkt + sizeof(nb_header_t), NB_MAX_MIDI, 0);
+        uint32_t port = atomic_load(&plugin_port);
+        if (n <= 0 || port == 0) {
+            continue;
+        }
+        nb_header_t h = {0};
+        h.magic = NB_MAGIC;
+        h.type = NB_MIDI;
+        h.frames = (uint16_t)n;
+        memcpy(pkt, &h, sizeof(h));
+        struct sockaddr_in to = {0};
+        to.sin_family = AF_INET;
+        to.sin_port = (uint16_t)port;
+        to.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        sendto(plugin_sock, (const char *)pkt, (int)sizeof(h) + n, 0, (struct sockaddr *)&to, sizeof(to));
+    }
+}
+
 static void midi_open(void) {
     midi_sock = (int)socket(AF_INET, SOCK_DGRAM, 0);
     midi_addr.sin_family = AF_INET;
@@ -371,6 +406,10 @@ int main(void) {
     setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
 #endif
     fprintf(stderr, "auv3_bridge: waiting for the AU on 127.0.0.1:%d\n", port);
+#ifdef _WIN32
+    plugin_sock = sock;
+    CloseHandle(CreateThread(NULL, 0, midi_return, NULL, 0, NULL));
+#endif
     make_realtime(jack_get_buffer_size(client) / (double)jack_get_sample_rate(client));
 
     clock_sock = socket(AF_INET, SOCK_DGRAM, 0);
@@ -416,6 +455,9 @@ int main(void) {
             continue;
         }
         if (h.type == NB_BYE) {
+#ifdef _WIN32
+            atomic_store(&plugin_port, 0);
+#endif
             deactivate("it said bye");
             clock_send(NULL, 0);
             rate = 0;
@@ -424,6 +466,9 @@ int main(void) {
         if (h.type != NB_AUDIO || h.frames != NB_BLOCK || n != (ssize_t)(sizeof(h) + NB_AUDIO_BYTES(NB_BLOCK))) {
             continue;
         }
+#ifdef _WIN32
+        atomic_store(&plugin_port, from.sin_port);
+#endif
         // a new configuration: sample rate, a bigger host block, the safety setting, jack's period.
         // the host block only grows, so a host that varies its calls settles after one change.
         uint32_t want_block = h.daw_block > daw_block ? h.daw_block : daw_block;
