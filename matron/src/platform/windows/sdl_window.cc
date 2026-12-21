@@ -632,7 +632,9 @@ static void button_press(int c) {
     } else if (c >= SKIN_PAGE1 && c <= SKIN_PAGE4) {
         post_window_button(c - SKIN_PAGE1 + 1);
     } else if (c == SKIN_MANUAL) {
-        post_window_button(5);
+        // the guide run.ps1 names; lua's own manual button is the Mac's
+        const char *manual = getenv("NORNS_MANUAL");
+        if (manual) ShellExecuteA(NULL, "open", manual, NULL, NULL, SW_SHOWNORMAL);
     } else if (c == SKIN_GRID) {
         if (grid_window) close_grid();
         else open_grid();

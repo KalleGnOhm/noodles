@@ -65,6 +65,7 @@ cp -r "$top/norns-home/maiden/"{maiden.exe,maiden.yaml,app} "$h/maiden/"
 cp -r "$top/norns-home/dust/code/dawtest" "$h/dust/code/"
 
 echo "== guide and sources"
+cp -r windows/guide "$out/guide"
 {
     sed '/^## Setting up another PC/,$d' windows/SETUP.md
     cat windows/package-notes.md
@@ -78,6 +79,8 @@ git -C "$top/deps-win/maiden" diff > "$out/sources/maiden.patch"
 echo "== licenses"
 /ucrt64/bin/python3.exe -I "$(cygpath -w "$repo/windows/licenses.py")" collect "$(cygpath -w "$out")" \
     "$(cygpath -w "$repo")" "$(cygpath -w "$sc")" "$(cygpath -w /)"
+
+if [ -n "${NOZIP:-}" ]; then exit 0; fi # make-installer.sh wants the folder only
 
 echo "== zip"
 cd "$top/package"

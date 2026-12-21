@@ -403,7 +403,7 @@ static void flat_static(cairo_t *cr, const skin_geom_t *g) {
 #define FLAT_DOT_STEP (2 * M_PI / 64)
 
 // a keycap seen from above: the sloped sides, and the top face that sinks when pressed
-static void keycap(cairo_t *cr, double x, double y, double w, double h, double r, int down, int hover) {
+static void keycap(cairo_t *cr, double x, double y, double w, double h, double r, int down, int hover, int lit) {
     // the gap round the cap, as in a switch plate
     rounded_rect(cr, x - 2, y - 2, w + 4, h + 4, r + 2);
     flat_rgb(cr, FLAT_BG, 1);
@@ -411,8 +411,8 @@ static void keycap(cairo_t *cr, double x, double y, double w, double h, double r
     // sides
     rounded_rect(cr, x, y, w, h, r);
     cairo_pattern_t *p = cairo_pattern_create_linear(0, y, 0, y + h);
-    stop(p, 0, "3a3a41", 1);
-    stop(p, 1, "1d1d21", 1);
+    stop(p, 0, lit ? "a8702c" : "3a3a41", 1); // a button that is on: amber all over
+    stop(p, 1, lit ? "6b4518" : "1d1d21", 1);
     cairo_set_source(cr, p);
     cairo_fill(cr);
     cairo_pattern_destroy(p);
@@ -421,8 +421,8 @@ static void keycap(cairo_t *cr, double x, double y, double w, double h, double r
     double top = y + (down ? 5 : 2.5), bottom = y + h - (down ? 4 : 7.5);
     rounded_rect(cr, x + side, top, w - 2 * side, bottom - top, r * 0.8);
     p = cairo_pattern_create_linear(0, top, 0, bottom);
-    stop(p, 0, down ? "202024" : hover ? "303037" : "29292f", 1);
-    stop(p, 1, down ? "2a2a30" : hover ? "45454e" : "3b3b43", 1);
+    stop(p, 0, lit ? (down ? "e89a38" : hover ? "ffbb60" : "ffb04a") : down ? "202024" : hover ? "303037" : "29292f", 1);
+    stop(p, 1, lit ? (down ? "f2a441" : hover ? "ffcc85" : "ffc06c") : down ? "2a2a30" : hover ? "45454e" : "3b3b43", 1);
     cairo_set_source(cr, p);
     cairo_fill_preserve(cr);
     cairo_pattern_destroy(p);
@@ -477,12 +477,7 @@ static void big_knob(cairo_t *cr, pt_t c, int ticks, int hover) {
 // a round key: lit while held
 static void flat_key(cairo_t *cr, pt_t c, int down, int hover) {
     if (CAPS) {
-        keycap(cr, c.x - 31, c.y - 31, 62, 62, 9, down, hover);
-        if (down) { // lit under the legend
-            circle(cr, c.x, c.y, 6);
-            flat_rgb(cr, FLAT_ACCENT, 1);
-            cairo_fill(cr);
-        }
+        keycap(cr, c.x - 31, c.y - 31, 62, 62, 9, down, hover, down); // lit while held
         return;
     }
     circle(cr, c.x, c.y, 25);
@@ -723,7 +718,7 @@ static void draw_button(cairo_t *cr, int i, const skin_state_t *st) {
     if (FLAT) {
         dy = CAPS ? (down ? 0.5 : -2.5) : 0; // the legend sits on the cap's top
         if (CAPS) {
-            keycap(cr, x, y, button_w, button_h, 7, down, st->hover == id);
+            keycap(cr, x, y, button_w, button_h, 7, down, st->hover == id, lit);
         } else {
             rounded_rect(cr, x, y, button_w, button_h, 8);
             flat_rgb(cr, down ? FLAT_FACE_DOWN : st->hover == id ? FLAT_FACE_UP
@@ -766,13 +761,15 @@ static void draw_button(cairo_t *cr, int i, const skin_state_t *st) {
 
     // led or arrow on the left, label in the rest
     double mid = y + dy + button_h / 2;
-    if (id <= SKIN_CROW) {
+    int plain = CAPS && FLAT; // keycaps light all over instead, the label in the middle
+    if (plain) {
+    } else if (id <= SKIN_CROW) {
         draw_led(cr, x + 11, mid, lit);
     } else {
         draw_out_arrow(cr, x + 11, mid);
     }
     cairo_select_font_face(cr, "Helvetica Neue", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
-    double area = x + 18, area_w = button_w - 20;
+    double area = plain ? x + 2 : x + 18, area_w = plain ? button_w - 4 : button_w - 20;
     static const char *input_label[] = {"OFF", "MIC", "SYS", "APP"};
     const char *label = b->label;
     if (id == SKIN_MIC && st->input >= SKIN_INPUT_OFF && st->input <= SKIN_INPUT_APP) {
@@ -791,7 +788,11 @@ static void draw_button(cairo_t *cr, int i, const skin_state_t *st) {
     }
     cairo_move_to(cr, area + (area_w - te.width) / 2 - te.x_bearing, mid - te.height / 2 - te.y_bearing);
     if (FLAT) {
-        flat_rgb(cr, lit ? FLAT_TEXT : FLAT_SOFT, 1);
+        if (plain && lit) {
+            flat_rgb(cr, FLAT_BG, 1);
+        } else {
+            flat_rgb(cr, lit ? FLAT_TEXT : FLAT_SOFT, 1);
+        }
     } else {
         hex(cr, lit ? "ffffff" : "c3c6cb", 1);
     }
@@ -841,7 +842,7 @@ static void draw_toast(cairo_t *cr, const char *text, int recording) {
 static void flat_mute(cairo_t *cr, const skin_state_t *st) {
     int down = st->button_down == SKIN_MUTE;
     if (CAPS) {
-        keycap(cr, mute_x, mute_y, mute_w, mute_h, 7, down, st->hover == SKIN_MUTE);
+        keycap(cr, mute_x, mute_y, mute_w, mute_h, 7, down, st->hover == SKIN_MUTE, st->out_muted);
     } else {
         rounded_rect(cr, mute_x, mute_y, mute_w, mute_h, 7);
         flat_rgb(cr, down ? FLAT_FACE_DOWN : st->hover == SKIN_MUTE ? FLAT_FACE_UP
@@ -850,14 +851,14 @@ static void flat_mute(cairo_t *cr, const skin_state_t *st) {
         cairo_fill(cr);
     }
     double mid = mute_y + mute_h / 2 - (CAPS ? (down ? -0.5 : 2.5) : 0);
-    draw_led(cr, mute_x + 10, mid, st->out_muted);
+    if (!CAPS) draw_led(cr, mute_x + 10, mid, st->out_muted);
     cairo_select_font_face(cr, "Helvetica Neue", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
     cairo_set_font_size(cr, 10);
     cairo_text_extents_t te;
     cairo_text_extents(cr, "MUTE", &te);
-    double area = mute_x + 17, area_w = mute_w - 19;
+    double area = CAPS ? mute_x : mute_x + 17, area_w = CAPS ? mute_w : mute_w - 19;
     cairo_move_to(cr, area + (area_w - te.width) / 2 - te.x_bearing, mid - te.height / 2 - te.y_bearing);
-    flat_rgb(cr, st->out_muted ? FLAT_TEXT : FLAT_SOFT, 1);
+    flat_rgb(cr, !st->out_muted ? FLAT_SOFT : CAPS ? FLAT_BG : FLAT_TEXT, 1);
     cairo_show_text(cr, "MUTE");
 }
 
@@ -1014,7 +1015,7 @@ void skin_draw_controls(cairo_t *cr, const skin_geom_t *g, const skin_state_t *s
     draw_fader(cr, st);
     if (SETUP && CAPS && FLAT) {
         int down = st->button_down == SKIN_SETUP;
-        keycap(cr, setup_x, setup_y, mute_w, button_h, 7, down, st->hover == SKIN_SETUP);
+        keycap(cr, setup_x, setup_y, mute_w, button_h, 7, down, st->hover == SKIN_SETUP, 0);
         cairo_select_font_face(cr, "Helvetica Neue", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
         cairo_set_font_size(cr, 10);
         cairo_text_extents_t te;
@@ -1039,6 +1040,29 @@ void skin_draw_oled(cairo_t *cr, const skin_geom_t *g, cairo_surface_t *oled) {
     hex(cr, "000000", 1);
     cairo_paint(cr);
 
+#ifdef SKIN_NO_SETUP
+    // the DAW plugin's window is smaller: whole pixel sizes would leave the picture far short
+    // of the screen. each pixel as 4 x 4 instead, then smoothed to the size that fits
+    double fit_w = (bezel_w - 2 * bezel_pad) * g->s / 128, fit_h = (bezel_h - 2 * bezel_pad) * g->s / 64;
+    double px = fit_w < fit_h ? fit_w : fit_h;
+    cairo_surface_t *big = cairo_image_surface_create(CAIRO_FORMAT_RGB24, 512, 256);
+    cairo_t *bc = cairo_create(big);
+    cairo_scale(bc, 4, 4);
+    cairo_set_source_surface(bc, oled, 0, 0);
+    cairo_pattern_set_filter(cairo_get_source(bc), CAIRO_FILTER_NEAREST);
+    cairo_paint(bc);
+    cairo_destroy(bc);
+    cairo_save(cr);
+    cairo_translate(cr, g->ox + (bezel_x + bezel_w / 2) * g->s - 64 * px,
+                    g->oy + (bezel_y + bezel_h / 2) * g->s - 32 * px);
+    cairo_scale(cr, px / 4, px / 4);
+    cairo_set_source_surface(cr, big, 0, 0);
+    cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_BILINEAR);
+    cairo_rectangle(cr, 0, 0, 512, 256);
+    cairo_fill(cr);
+    cairo_restore(cr);
+    cairo_surface_destroy(big);
+#else
     cairo_save(cr);
     cairo_translate(cr, g->oled_x, g->oled_y);
     cairo_scale(cr, g->oled_px, g->oled_px);
@@ -1047,5 +1071,6 @@ void skin_draw_oled(cairo_t *cr, const skin_geom_t *g, cairo_surface_t *oled) {
     cairo_rectangle(cr, 0, 0, 128, 64);
     cairo_fill(cr);
     cairo_restore(cr);
+#endif
     cairo_restore(cr);
 }

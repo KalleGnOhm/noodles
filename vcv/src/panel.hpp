@@ -206,16 +206,17 @@ struct NornsPanel : rack::widget::OpaqueWidget {
     }
 
     // a keycap seen from above, in layout units: the sides, and the top face that sinks
-    static void keycap(NVGcontext *vg, float x, float y, float w, float h, float r, bool down) {
+    static void keycap(NVGcontext *vg, float x, float y, float w, float h, float r, bool down, bool on = false) {
         slab(vg, x - 2, y - 2, w + 4, h + 4, r + 2, rgb(FLAT_BG));
         nvgBeginPath(vg);
         nvgRoundedRect(vg, x, y, w, h, r);
-        shade(vg, y, y + h, 0x3a3a41, 0x1d1d21);
+        shade(vg, y, y + h, on ? 0xa8702c : 0x3a3a41, on ? 0x6b4518 : 0x1d1d21); // on: amber all over
         float side = w * 0.09f < 5 ? 5 : w * 0.09f;
         float top = y + (down ? 5 : 2.5f), bottom = y + h - (down ? 4 : 7.5f);
         nvgBeginPath(vg);
         nvgRoundedRect(vg, x + side, top, w - 2 * side, bottom - top, r * 0.8f);
-        shade(vg, top, bottom, down ? 0x202024 : 0x29292f, down ? 0x2a2a30 : 0x3b3b43);
+        shade(vg, top, bottom, on ? (down ? 0xe89a38 : 0xffb04a) : down ? 0x202024 : 0x29292f,
+              on ? (down ? 0xf2a441 : 0xffc06c) : down ? 0x2a2a30 : 0x3b3b43);
         edge(vg, 0.09f);
     }
 
@@ -312,32 +313,17 @@ struct NornsPanel : rack::widget::OpaqueWidget {
                 nvgSave(vg);
                 nvgTranslate(vg, c.x, c.y);
                 nvgScale(vg, u, u);
-                keycap(vg, -w / 2, -h / 2, w, h, key ? 9 : 7, down);
-                if (key && down) dot(vg, 0, 0, 6, amber); // lit under the legend
+                keycap(vg, -w / 2, -h / 2, w, h, key ? 9 : 7, down, key ? down : lit(id)); // a key: while held
                 nvgRestore(vg);
                 // the legend sits on the cap's top
                 float mid = c.y + (down ? 0.5f : -2.5f) * u;
                 if (key) {
                     words(vg, Vec(c.x, c.y + d.y / 2 + 8), 10, dim, s[i].label);
-                } else if (id == SKIN_MAIDEN || id == SKIN_MANUAL) {
-                    float x = c.x - d.x / 2 + 5.5f;
-                    nvgBeginPath(vg); // "opens elsewhere"
-                    nvgMoveTo(vg, x - 2, mid + 2);
-                    nvgLineTo(vg, x + 2, mid - 2);
-                    nvgMoveTo(vg, x - 0.5f, mid - 2);
-                    nvgLineTo(vg, x + 2, mid - 2);
-                    nvgLineTo(vg, x + 2, mid + 0.5f);
-                    nvgStrokeWidth(vg, 1);
-                    nvgStrokeColor(vg, dim);
-                    nvgStroke(vg);
-                    words(vg, Vec(c.x + 3.5f, mid), 8.5f, soft, s[i].label);
                 } else {
-                    bool on = lit(id);
                     const char *label = s[i].label;
                     static const char *inputs[] = {"OFF", "MIC", "SYS", "APP"};
                     if (id == SKIN_MIC) label = inputs[rack::math::clamp(view.state.input, 0, 3)];
-                    dot(vg, c.x - d.x / 2 + 5, mid, 1.7f, on ? amber : rgb(FLAT_LINE));
-                    words(vg, Vec(c.x + 3.5f, mid), id == SKIN_PAGE4 ? 7.8f : 8.5f, on ? bright : soft, label);
+                    words(vg, Vec(c.x, mid), 8.5f, lit(id) ? rgb(FLAT_BG) : soft, label);
                 }
             }
         }

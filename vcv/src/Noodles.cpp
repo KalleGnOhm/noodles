@@ -280,7 +280,7 @@ struct Labels : TransparentWidget {
         text(76.2f, 4.6f, 16, nvgRGB(0xff, 0xff, 0xff), "Noodles");
         text(13.f, 4.6f, 10, soft, "LINK");
         text(139.4f, 4.6f, 10, soft, "BUSY");
-        const char *in[] = {"MOD 1", "MOD 2", "MOD 3", "MOD 4", "V/OCT", "GATE", "VEL", "IN L", "IN R", "CLOCK", "RESET"};
+        const char *in[] = {"IN L", "IN R", "CLOCK", "RESET", "V/OCT", "GATE", "VEL", "MOD 1", "MOD 2", "MOD 3", "MOD 4"};
         const char *out[] = {"V/OCT", "GATE", "VEL", "OUT L", "OUT R"};
         for (int c = 0; c < 11; c++) text(inColumn(c), ROW1 - 7, 10, soft, in[c]);
         for (int c = 0; c < 5; c++) text(outColumn(c), ROW2 - 7, 10, amber, out[c]);
@@ -303,9 +303,9 @@ struct NoodlesWidget : ModuleWidget {
         labels->box.size = box.size;
         addChild(labels);
 
-        const int inputsInOrder[] = {Noodles::MOD1,  Noodles::MOD2,  Noodles::MOD3,  Noodles::MOD4,
-                                     Noodles::VOCT,  Noodles::GATE,  Noodles::VEL,   Noodles::IN_L,
-                                     Noodles::IN_R,  Noodles::CLOCK, Noodles::RESET};
+        const int inputsInOrder[] = {Noodles::IN_L, Noodles::IN_R, Noodles::CLOCK, Noodles::RESET,
+                                     Noodles::VOCT, Noodles::GATE, Noodles::VEL, Noodles::MOD1,
+                                     Noodles::MOD2, Noodles::MOD3, Noodles::MOD4};
         const int outputsInOrder[] = {Noodles::VOCT_OUT, Noodles::GATE_OUT, Noodles::VEL_OUT, Noodles::OUT_L,
                                       Noodles::OUT_R};
         for (int c = 0; c < 11; c++)

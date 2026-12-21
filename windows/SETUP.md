@@ -8,7 +8,7 @@ An unofficial port and a work in progress, based on
 
 1. Double-click **Noodles.exe**.
 2. The first time, type the number of your soundcard, then pick 44100 or 48000 Hz and a
-   buffer size (256 is usual).
+   buffer size: the same as your soundcard driver's own buffer (256 is usual).
    To choose again later, press any key within 3 seconds of starting.
 3. The norns window opens. To stop, close it.
 

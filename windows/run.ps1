@@ -62,6 +62,7 @@ postInlineWarnings: false
 
 $env:HOME = $h
 $env:NORNS_PLATFORM = 'windows'
+$env:NORNS_MANUAL = "$repo\windows\guide\Getting started.html" # the MANUAL button
 $env:NORNS_SH = "$Msys\usr\bin\bash.exe"
 $env:NORNS_SCSYNTH = $Scsynth -replace '\\', '/'
 $env:NORNS_SC_PLUGINS = "$SuperCollider\plugins" -replace '\\', '/'
