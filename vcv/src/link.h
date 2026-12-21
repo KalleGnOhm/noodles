@@ -1,4 +1,4 @@
-// the connection to SoftNorns. its own file so that windows.h and Rack's headers stay apart
+// the connection to Noodles. its own file so that windows.h and Rack's headers stay apart
 #pragma once
 
 #include <cstddef>
@@ -8,7 +8,7 @@ struct NornsLink;
 
 NornsLink *link_new();
 void link_free(NornsLink *l);
-// (re)connect at this sample rate; false: another plugin or module already has SoftNorns
+// (re)connect at this sample rate; false: another plugin or module already has Noodles
 bool link_start(NornsLink *l, double sampleRate);
 bool link_connected(NornsLink *l);
 // one engine block. the clock: whether it runs, its tempo and the beat at the first frame

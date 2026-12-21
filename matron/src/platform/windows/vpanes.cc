@@ -3,7 +3,7 @@
  * the same way (platform/macos/sdl_bridge.cc):
  *  - ARC: drag round a knob or use the wheel to turn it; press its top (or right-click it)
  *    to push it. shift makes turns finer.
- *  - KEYS: a MIDI device, "SoftNorns keys". click a key (right-click latches it); with the
+ *  - KEYS: a MIDI device, "Noodles keys". click a key (right-click latches it); with the
  *    window in front the computer keyboard plays it.
  *  - CROW: a simulated crow. drag an input or use the wheel to set its voltage, double-click
  *    for 0 V, right-click to hold it at 5 V.
@@ -176,7 +176,7 @@ void arc_close(void) {
 void arc_open(SDL_Window *main_window, double scale) {
     int uw, uh;
     varc_skin_units(VARC_RINGS, &uw, &uh);
-    if (!pane_open(&arc_pane, "SoftNorns arc", uw, uh, main_window, scale, BELOW)) return;
+    if (!pane_open(&arc_pane, "Noodles arc", uw, uh, main_window, scale, BELOW)) return;
     arc = vgrid_open_arc(ARC_NAME, VARC_RINGS, post_redraw, &arc_pending);
     dev_list_add(DEV_TYPE_MONOME, vgrid_path(arc), strdup(ARC_NAME), NULL);
     arc_redraw();
@@ -228,7 +228,7 @@ void keys_redraw(void) {
 
 void keys_send(int status, int d1, int d2) {
     unsigned char m[3] = {(unsigned char)status, (unsigned char)d1, (unsigned char)d2};
-    softnorns_keys_send(m, sizeof m);
+    noodles_keys_send(m, sizeof m);
 }
 
 void keys_hold(int k, int bit, int velocity) {
@@ -289,7 +289,7 @@ void keys_close(void) {
 void keys_open(SDL_Window *main_window, double scale) {
     int uw, uh;
     vkeys_skin_units(&uw, &uh);
-    if (!pane_open(&keys_pane, "SoftNorns keys", uw, uh, main_window, scale, LEFT)) return;
+    if (!pane_open(&keys_pane, "Noodles keys", uw, uh, main_window, scale, LEFT)) return;
     if (!vk.velocity) vk.octave = 3, vk.velocity = 100;
     memset(vk.held, 0, sizeof vk.held);
     for (int k = 0; k < VKEYS_N; k++) {
@@ -411,7 +411,7 @@ void crow_open(SDL_Window *main_window, double scale) {
     std::string lua_dir = std::string(home ? home : ".") + "/norns/lua";
     int uw, uh;
     vcrow_skin_units(&uw, &uh);
-    if (!pane_open(&crow_pane, "SoftNorns crow", uw, uh, main_window, scale, RIGHT)) return;
+    if (!pane_open(&crow_pane, "Noodles crow", uw, uh, main_window, scale, RIGHT)) return;
     crow = vcrow_open(lua_dir.c_str(), post_redraw, &crow_pending);
     if (!crow) {
         fprintf(stderr, "window: virtual crow failed\n");

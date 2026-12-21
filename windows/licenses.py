@@ -22,7 +22,7 @@ PLUGIN_STATIC = ['cairo', 'pixman', 'freetype', 'fontconfig', 'expat', 'libpng',
                  'glib2', 'gettext-runtime', 'libiconv', 'pcre2', 'graphite2', 'brotli', 'gcc-libs', 'winpthreads']
 # bundled files that are not from MSYS2, and the part they belong to
 OTHERS = {
-    'softnorns.exe': 'softnorns', 'ws-wrapper.exe': 'softnorns', 'daw-bridge.exe': 'softnorns',
+    'noodles.exe': 'noodles', 'ws-wrapper.exe': 'noodles', 'daw-bridge.exe': 'noodles',
     'scsynth.exe': 'supercollider', 'libjack64.dll': 'jack2', 'libjackserver64.dll': 'jack2',
     'vcruntime140.dll': 'msvc', 'vcruntime140_1.dll': 'msvc', 'msvcp140.dll': 'msvc',
 }
@@ -105,14 +105,14 @@ def collect(package, repo, sc, root):
     packages, unknown = set(), []
     for folder, _, files in os.walk(package):
         rel = os.path.relpath(folder, package).replace('\\', '/')
-        if rel.startswith('runtime/supercollider') or rel.startswith('softnorns/third-party'):
+        if rel.startswith('runtime/supercollider') or rel.startswith('noodles/third-party'):
             continue  # SuperCollider's own installation; sources with their own license files
         for f in files:
             if not f.lower().endswith(('.exe', '.dll')) or f.lower() in OTHERS:
                 continue
             if rel.startswith('runtime/msys'):
                 found = msys.owner('/usr/bin/' + f)
-            elif rel == 'softnorns/build-windows':
+            elif rel == 'noodles/build-windows':
                 found = msys.owner('/ucrt64/bin/' + f)
             elif rel.startswith('deps-win') or rel.startswith('runtime/jack') or rel == 'norns-home/maiden' or rel == '.':
                 continue  # SuperCollider's DLLs, JACK2's own, maiden, the starter
@@ -149,7 +149,7 @@ def collect(package, repo, sc, root):
     if not os.path.isfile(os.path.join(harvested, 'maiden-go', 'MODULES.txt')):
         raise SystemExit('licenses: run "licenses.py harvest" first (%s is missing)' % harvested)
     own = [
-        ('SoftNorns (norns, Verdandi)', '0.1.11', 'GPL-3.0', 'in softnorns\\ (https://github.com/ha1dcre/verdandi)', [repo]),
+        ('Noodles (norns, Verdandi)', '0.1.11', 'GPL-3.0', 'in noodles\\ (https://github.com/ha1dcre/verdandi)', [repo]),
         ('SuperCollider', '3.14.1', 'GPL-3.0; Qt 6 with it: LGPL-3.0 (https://download.qt.io/)',
          'https://github.com/supercollider/supercollider, changes in sources\\', [sc]),
         ('JACK2', '1.9.22', 'GPL-2.0-or-later, library LGPL-2.1-or-later', 'https://github.com/jackaudio/jack2', []),

@@ -11,13 +11,13 @@ powershell -NoProfile -Command "Start-Process -Verb RunAs -FilePath $env:self"
 exit /b
 
 :copy
-xcopy /e /i /y /q "%~dp0vst3\SoftNorns.vst3" "%dest%\SoftNorns.vst3"
+xcopy /e /i /y /q "%~dp0vst3\Noodles.vst3" "%dest%\Noodles.vst3"
 if errorlevel 1 (
     echo.
     echo Not installed. Close your DAW and try again.
 ) else (
     echo.
     echo Installed in %dest%
-    echo Start SoftNorns first, then your DAW.
+    echo Start Noodles first, then your DAW.
 )
 pause

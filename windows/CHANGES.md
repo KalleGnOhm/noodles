@@ -1,10 +1,10 @@
-# SoftNorns (Windows port): what was done, step by step
+# Noodles (Windows port): what was done, step by step
 
 Work log for the `windows-port` branch, on top of Verdandi 0.1.11 (the macOS port of norns).
 Building is described in `README.md`, setting up and using it in `SETUP.md`.
 
-The app, launcher and plugin are named **SoftNorns** (renamed from Verdandi 2026-12-21), and the
-repository's folder is `softnorns`. Plugin IDs and internal identifiers keep the old name. Older
+The app, launcher and plugin are named **Noodles** (renamed from Verdandi 2026-12-21), and the
+repository's folder is `noodles`. Plugin IDs and internal identifiers keep the old name. Older
 entries say Verdandi.
 
 ## 1. Getting norns to run
@@ -25,7 +25,7 @@ entries say Verdandi.
   With no real grid connected it takes slot 1.
 - A separate screen refresh thread, and merged redraws so busy scripts no longer freeze the window.
 
-- Virtual arc (4 rings), keyboard (MIDI device "SoftNorns keys") and crow windows, from the ARC,
+- Virtual arc (4 rings), keyboard (MIDI device "Noodles keys") and crow windows, from the ARC,
   KEYS and CROW buttons (`vpanes.cc`). Real crow hardware is not supported; the Mac's second arc
   is not ported.
 
@@ -38,8 +38,8 @@ entries say Verdandi.
   the bridge (UDP 10203).
 
 - The plugin's window shows the norns screen with K1-K3 and E1-E3 (shared memory and UDP 10204,
-  `remote_protocol.h`) and starts SoftNorns when it is not running (the launcher records its path in
-  `HKCU\Software\SoftNorns`).
+  `remote_protocol.h`) and starts Noodles when it is not running (the launcher records its path in
+  `HKCU\Software\Noodles`).
 
 ## 4. Plugin and packaging
 - VST3 instrument and effect, with a panel of 16 knobs that send MIDI CC.
@@ -72,9 +72,9 @@ These are third-party downloads that live beside the repository:
 ## Not yet verified or done
 - `make-package.sh` has not been run since the add-ons and last fixes, and does not yet include
   `../deps-win/audiowaveform`.
-- `SoftNorns.exe` opens no console window. A SETUP button (`settings_win.cc`) picks the
-  soundcard, buffer size and sample rate, and SoftNorns restarts to use them.
-- The VST3 plugin draws the same window as SoftNorns, with the 16 knobs under it.
+- `Noodles.exe` opens no console window. A SETUP button (`settings_win.cc`) picks the
+  soundcard, buffer size and sample rate, and Noodles restarts to use them.
+- The VST3 plugin draws the same window as Noodles, with the 16 knobs under it.
 - The plugin's knobs are behind an arrow in the corner, and send 14-bit CC (n and n+32).
 - `lua/core/menu/params.lua`: a mapped CC 0-31 takes its fine part from CC 32-63 that follows
   it (14 bit), for the plugin and other high resolution controllers.

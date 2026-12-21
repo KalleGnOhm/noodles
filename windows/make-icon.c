@@ -1,4 +1,4 @@
-// draws softnorns.ico, a small picture of the SoftNorns window, and icon-preview.png:
+// draws noodles.ico, a small picture of the Noodles window, and icon-preview.png:
 //   clang make-icon.c $(pkg-config --cflags --libs cairo) -o make-icon && ./make-icon
 #include <cairo.h>
 #include <math.h>
@@ -114,7 +114,7 @@ int main(void) {
     }
     cairo_surface_write_to_png(look, "icon-preview.png");
 
-    FILE *f = fopen("softnorns.ico", "wb");
+    FILE *f = fopen("noodles.ico", "wb");
     le(f, 0, 2), le(f, 1, 2), le(f, N, 2);
     uint32_t offset = 6 + 16 * N;
     for (int i = 0; i < N; i++) {

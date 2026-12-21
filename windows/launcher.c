@@ -1,10 +1,10 @@
 /*
- * "SoftNorns.exe": double-click instead of typing the run.ps1 command. it lives in the
- * folder that holds the repository (softnorns\, earlier verdandi\). it has no window of its own: what run.ps1 says
+ * "Noodles.exe": double-click instead of typing the run.ps1 command. it lives in the
+ * folder that holds the repository (noodles\, or softnorns\ or verdandi\ from earlier). it has no window of its own: what run.ps1 says
  * goes to norns-home\launcher.log. the soundcard, sample rate and buffer size are in
- * softnorns-device.txt beside it, written by choose-device.ps1 on the first start and by the
- * SETUP menu in SoftNorns, which asks for a restart with softnorns-device.txt.restart.
- * arguments go on to run.ps1 and replace that. closing SoftNorns stops everything.
+ * noodles-device.txt beside it, written by choose-device.ps1 on the first start and by the
+ * SETUP menu in Noodles, which asks for a restart with noodles-device.txt.restart.
+ * arguments go on to run.ps1 and replace that. closing Noodles stops everything.
  */
 #include <windows.h>
 #include <conio.h>
@@ -22,7 +22,7 @@ static void remember(void) {
 }
 
 static int fail(const wchar_t *what) {
-    MessageBoxW(NULL, what, L"SoftNorns", MB_OK | MB_ICONWARNING);
+    MessageBoxW(NULL, what, L"Noodles", MB_OK | MB_ICONWARNING);
     return 1;
 }
 
@@ -61,7 +61,7 @@ static void next_line(FILE *f, wchar_t *line, int size) {
 }
 
 // the repository's folder beside this program
-static const wchar_t *repo = L"softnorns";
+static const wchar_t *repo = L"noodles";
 
 // ask for the soundcard in a console window
 static int choose_device(const wchar_t *dir, const wchar_t *path) {
@@ -109,26 +109,28 @@ static void command(wchar_t *cmd, const wchar_t *script, const wchar_t *path, in
 
 int wmain(int argc, wchar_t **argv) {
     HANDLE first = CreateMutexA(NULL, FALSE, SN_LAUNCHER_NAME);
-    if (first && GetLastError() == ERROR_ALREADY_EXISTS) return fail(L"SoftNorns is already running.");
+    if (first && GetLastError() == ERROR_ALREADY_EXISTS) return fail(L"Noodles is already running.");
     remember();
     wchar_t dir[MAX_PATH], script[MAX_PATH + 64], path[MAX_PATH + 64], flag[MAX_PATH + 80], log[MAX_PATH + 64];
     wchar_t cmd[4096];
     GetModuleFileNameW(NULL, dir, MAX_PATH);
     *wcsrchr(dir, L'\\') = 0;
     swprintf(script, MAX_PATH + 64, L"%ls\\%ls\\windows\\run.ps1", dir, repo);
-    if (GetFileAttributesW(script) == INVALID_FILE_ATTRIBUTES) {
-        repo = L"verdandi"; // a folder from before the rename
+    // a source folder that kept an earlier name
+    static const wchar_t *const older[] = {L"softnorns", L"verdandi"};
+    for (int i = 0; i < 2 && GetFileAttributesW(script) == INVALID_FILE_ATTRIBUTES; i++) {
+        repo = older[i];
         swprintf(script, MAX_PATH + 64, L"%ls\\%ls\\windows\\run.ps1", dir, repo);
     }
     if (GetFileAttributesW(script) == INVALID_FILE_ATTRIBUTES) {
-        return fail(L"Cannot find softnorns\\windows\\run.ps1 beside this program.");
+        return fail(L"Cannot find noodles\\windows\\run.ps1 beside this program.");
     }
-    swprintf(path, MAX_PATH + 64, L"%ls\\softnorns-device.txt", dir);
+    swprintf(path, MAX_PATH + 64, L"%ls\\noodles-device.txt", dir);
     swprintf(flag, MAX_PATH + 80, L"%ls.restart", path);
     swprintf(log, MAX_PATH + 64, L"%ls\\norns-home", dir);
     CreateDirectoryW(log, NULL);
     wcscat(log, L"\\launcher.log");
-    SetEnvironmentVariableW(L"SOFTNORNS_SETTINGS", path);
+    SetEnvironmentVariableW(L"NOODLES_SETTINGS", path);
     if (argc <= 1 && GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES && !choose_device(dir, path)) {
         return fail(L"No soundcard was chosen.");
     }
@@ -148,8 +150,8 @@ int wmain(int argc, wchar_t **argv) {
         if (!code) return 0;
         wchar_t text[MAX_PATH + 256];
         swprintf(text, MAX_PATH + 256,
-                 L"SoftNorns did not start (see %ls).\n\nChoose the soundcard again and retry?", log);
-        if (argc > 1 || MessageBoxW(NULL, text, L"SoftNorns", MB_YESNO | MB_ICONWARNING) != IDYES ||
+                 L"Noodles did not start (see %ls).\n\nChoose the soundcard again and retry?", log);
+        if (argc > 1 || MessageBoxW(NULL, text, L"Noodles", MB_YESNO | MB_ICONWARNING) != IDYES ||
             !choose_device(dir, path)) {
             return 1;
         }

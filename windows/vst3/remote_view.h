@@ -1,5 +1,5 @@
-// the plugin's picture: the norns window as SoftNorns draws it (device_skin.c, with the state
-// and screen SoftNorns shares), and the 16 knobs under it. mouse handling for the norns part.
+// the plugin's picture: the norns window as Noodles draws it (device_skin.c, with the state
+// and screen Noodles shares), and the 16 knobs under it. mouse handling for the norns part.
 // no VST here, so that it can be drawn to a picture by itself
 #pragma once
 
@@ -49,7 +49,7 @@ class RemoteView {
 
     static bool running() { return held(SN_RUNNING_NAME); }
 
-    // start "SoftNorns.exe" unless it or norns runs already
+    // start "Noodles.exe" unless it or norns runs already
     static void launch() {
         static DWORD last = 0;
         if (running() || held(SN_LAUNCHER_NAME) || (last && GetTickCount() - last < 15000)) return;
@@ -105,7 +105,7 @@ class RemoteView {
 
         cairo_save(cr);
         cairo_scale(cr, scale_, scale_);
-        if (!screen) text(cr, 302, 482, 16, "SoftNorns is not running - click here to start it", FLAT_SOFT);
+        if (!screen) text(cr, 302, 482, 16, "Noodles is not running - click here to start it", FLAT_SOFT);
         char line[48];
         snprintf(line, sizeof(line), "SAFETY BUFFER  %u", buffer);
         arrow(cr);
@@ -250,7 +250,7 @@ class RemoteView {
         return h != NULL;
     }
 
-    // opened for each look, so that nothing of a closed SoftNorns stays behind
+    // opened for each look, so that nothing of a closed Noodles stays behind
     template <class F> static void with_screen(F use) {
         HANDLE map = OpenFileMappingA(FILE_MAP_READ, FALSE, SN_SCREEN_NAME);
         if (!map) return;

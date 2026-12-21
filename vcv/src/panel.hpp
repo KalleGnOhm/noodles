@@ -1,5 +1,5 @@
 // the norns part of the module: screen, keys, encoders, buttons and OUT, drawn in the black
-// look of SoftNorns and working like its window. positions in mm
+// look of Noodles and working like its window. positions in mm
 #pragma once
 
 #include <rack.hpp>
@@ -16,7 +16,7 @@ struct NornsPanel : rack::widget::OpaqueWidget {
     static const int BIG = 3;
     std::vector<uint8_t> big;
     static constexpr float MARGIN = 2.5f; // black round the picture, which is twice as wide as high
-    // mm in one layout unit of the SoftNorns window: its knobs and keys are drawn in those
+    // mm in one layout unit of the Noodles window: its knobs and keys are drawn in those
     static constexpr float UNIT = 0.17f;
     struct Spot {
         int id;
@@ -374,7 +374,7 @@ struct NornsPanel : rack::widget::OpaqueWidget {
                 nvgFill(args.vg);
             } else if (inRack) {
                 words(args.vg, p.plus(d.div(2)).plus(Vec(0, -7)), 12, nvgRGB(0x9a, 0x9d, 0xa3),
-                      "SoftNorns is not running");
+                      "Noodles is not running");
                 words(args.vg, p.plus(d.div(2)).plus(Vec(0, 8)), 12, nvgRGB(0x9a, 0x9d, 0xa3), "click here to start it");
             }
         }

@@ -1,4 +1,4 @@
-// SoftNorns in VCV Rack: audio in and out, notes both ways as V/Oct + gate + velocity, and
+// Noodles in VCV Rack: audio in and out, notes both ways as V/Oct + gate + velocity, and
 // Rack's clock as norns' "host" clock source, four CV inputs as high resolution CC, and norns'
 // screen and controls on the panel. the norns itself runs beside Rack.
 #include <rack.hpp>
@@ -15,7 +15,7 @@ Plugin *pluginInstance;
 
 static const int BLOCK_MAX = 2048;
 
-struct SoftNorns : Module {
+struct Noodles : Module {
     enum ParamId { PARAMS_LEN };
     enum InputId { IN_L, IN_R, CLOCK, RESET, VOCT, GATE, VEL, MOD1, MOD2, MOD3, MOD4, INPUTS_LEN };
     enum OutputId { OUT_L, OUT_R, VOCT_OUT, GATE_OUT, VEL_OUT, OUTPUTS_LEN };
@@ -57,7 +57,7 @@ struct SoftNorns : Module {
     uint8_t status = 0, data[2] = {};
     int have = 0;
 
-    SoftNorns() {
+    Noodles() {
         config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
         configInput(IN_L, "Left");
         configInput(IN_R, "Right (left when empty)");
@@ -75,7 +75,7 @@ struct SoftNorns : Module {
         for (int &h : held) h = -1;
     }
 
-    ~SoftNorns() {
+    ~Noodles() {
         link_free(link);
     }
 
@@ -277,7 +277,7 @@ struct Labels : TransparentWidget {
         auto text = [&](float x, float y, float size, NVGcolor c, const char *s) {
             NornsPanel::words(args.vg, mm2px(Vec(x, y)), size, c, s);
         };
-        text(76.2f, 4.6f, 16, nvgRGB(0xff, 0xff, 0xff), "SoftNorns");
+        text(76.2f, 4.6f, 16, nvgRGB(0xff, 0xff, 0xff), "Noodles");
         text(13.f, 4.6f, 10, soft, "LINK");
         text(139.4f, 4.6f, 10, soft, "BUSY");
         const char *in[] = {"MOD 1", "MOD 2", "MOD 3", "MOD 4", "V/OCT", "GATE", "VEL", "IN L", "IN R", "CLOCK", "RESET"};
@@ -289,12 +289,12 @@ struct Labels : TransparentWidget {
     }
 };
 
-struct SoftNornsWidget : ModuleWidget {
+struct NoodlesWidget : ModuleWidget {
     double retryAt = 0;
 
-    SoftNornsWidget(SoftNorns *module) {
+    NoodlesWidget(Noodles *module) {
         setModule(module);
-        setPanel(createPanel(asset::plugin(pluginInstance, "res/SoftNorns.svg")));
+        setPanel(createPanel(asset::plugin(pluginInstance, "res/Noodles.svg")));
         NornsPanel *panel = new NornsPanel;
         panel->inRack = module != NULL;
         panel->box.size = Vec(box.size.x, mm2px(85.f));
@@ -303,23 +303,23 @@ struct SoftNornsWidget : ModuleWidget {
         labels->box.size = box.size;
         addChild(labels);
 
-        const int inputsInOrder[] = {SoftNorns::MOD1,  SoftNorns::MOD2,  SoftNorns::MOD3,  SoftNorns::MOD4,
-                                     SoftNorns::VOCT,  SoftNorns::GATE,  SoftNorns::VEL,   SoftNorns::IN_L,
-                                     SoftNorns::IN_R,  SoftNorns::CLOCK, SoftNorns::RESET};
-        const int outputsInOrder[] = {SoftNorns::VOCT_OUT, SoftNorns::GATE_OUT, SoftNorns::VEL_OUT, SoftNorns::OUT_L,
-                                      SoftNorns::OUT_R};
+        const int inputsInOrder[] = {Noodles::MOD1,  Noodles::MOD2,  Noodles::MOD3,  Noodles::MOD4,
+                                     Noodles::VOCT,  Noodles::GATE,  Noodles::VEL,   Noodles::IN_L,
+                                     Noodles::IN_R,  Noodles::CLOCK, Noodles::RESET};
+        const int outputsInOrder[] = {Noodles::VOCT_OUT, Noodles::GATE_OUT, Noodles::VEL_OUT, Noodles::OUT_L,
+                                      Noodles::OUT_R};
         for (int c = 0; c < 11; c++)
             addInput(createInputCentered<PJ301MPort>(mm2px(Vec(inColumn(c), ROW1)), module, inputsInOrder[c]));
         for (int c = 0; c < 5; c++)
             addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(outColumn(c), ROW2)), module, outputsInOrder[c]));
-        addChild(createLightCentered<MediumLight<YellowLight>>(mm2px(Vec(6.f, 4.6f)), module, SoftNorns::LINK_LIGHT));
-        addChild(createLightCentered<MediumLight<RedLight>>(mm2px(Vec(146.4f, 4.6f)), module, SoftNorns::BUSY_LIGHT));
+        addChild(createLightCentered<MediumLight<YellowLight>>(mm2px(Vec(6.f, 4.6f)), module, Noodles::LINK_LIGHT));
+        addChild(createLightCentered<MediumLight<RedLight>>(mm2px(Vec(146.4f, 4.6f)), module, Noodles::BUSY_LIGHT));
         if (module) view_launch(); // as the DAW plugin does
     }
 
     // somebody else had norns: try again now and then
     void step() override {
-        SoftNorns *m = dynamic_cast<SoftNorns *>(module);
+        Noodles *m = dynamic_cast<Noodles *>(module);
         if (m && !m->ready && system::getTime() > retryAt) {
             retryAt = system::getTime() + 1.0;
             m->connectNorns();
@@ -328,7 +328,7 @@ struct SoftNornsWidget : ModuleWidget {
     }
 
     void appendContextMenu(Menu *menu) override {
-        SoftNorns *m = dynamic_cast<SoftNorns *>(module);
+        Noodles *m = dynamic_cast<Noodles *>(module);
         if (!m) return;
         menu->addChild(new MenuSeparator);
         menu->addChild(createIndexSubmenuItem(
@@ -355,13 +355,13 @@ struct SoftNornsWidget : ModuleWidget {
         menu->addChild(createIndexSubmenuItem(
             "Modulation range", {"0 to 10 V", "-5 to 5 V"}, [=]() { return m->bipolar ? 1 : 0; },
             [=](int i) { m->bipolar = i == 1; }));
-        menu->addChild(createMenuItem("Start SoftNorns", "", []() { view_launch(); }, view_running()));
+        menu->addChild(createMenuItem("Start Noodles", "", []() { view_launch(); }, view_running()));
     }
 };
 
-Model *modelSoftNorns = createModel<SoftNorns, SoftNornsWidget>("SoftNorns");
+Model *modelNoodles = createModel<Noodles, NoodlesWidget>("Noodles");
 
 void init(Plugin *p) {
     pluginInstance = p;
-    p->addModel(modelSoftNorns);
+    p->addModel(modelNoodles);
 }

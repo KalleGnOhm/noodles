@@ -1,0 +1,2 @@
+// the icon of Noodles.exe and of the norns window (make-icon.c draws it)
+1 ICON "noodles.ico"

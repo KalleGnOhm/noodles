@@ -1,4 +1,4 @@
-# SoftNorns on Windows: getting started
+# Noodles on Windows: getting started
 
 norns on your PC, with your soundcard, a monome grid, and a VST3 plugin for your DAW.
 An unofficial port and a work in progress, based on
@@ -6,7 +6,7 @@ An unofficial port and a work in progress, based on
 
 ## Start it
 
-1. Double-click **SoftNorns.exe**.
+1. Double-click **Noodles.exe**.
 2. The first time, type the number of your soundcard, then pick 44100 or 48000 Hz and a
    buffer size (256 is usual).
    To choose again later, press any key within 3 seconds of starting.
@@ -53,41 +53,41 @@ The **GRID**, **ARC**, **KEYS** and **CROW** buttons open on-screen devices. Pre
 
 - **Arc:** drag a knob up or down, or use the mouse wheel, to turn it (Shift for fine); right-click to push.
 - **Keys:** click the keys (right-click holds a note), or type on A-row keys with the window in front;
-  Z/X change octave, C/V velocity. Scripts see it as the MIDI device "SoftNorns keys".
+  Z/X change octave, C/V velocity. Scripts see it as the MIDI device "Noodles keys".
 - **Crow:** drag an input up or down to set its voltage, double-click for 0 V, right-click for a gate.
 
 ## Look
 
-SoftNorns is black. Right-click beside the controls to switch between **Black** and **Aluminium**.
+Noodles is black. Right-click beside the controls to switch between **Black** and **Aluminium**.
 
 ## In your DAW (tested with Reaper)
 
 1. Once: **Preferences > Plug-ins > VST**, add the `vst3` folder, **Re-scan**.
-2. Start SoftNorns first, then the DAW.
-3. Add **SoftNorns** (instrument) or **SoftNorns FX** (effect) to a track.
+2. Start Noodles first, then the DAW.
+3. Add **Noodles** (instrument) or **Noodles FX** (effect) to a track.
 
-- Use the same sample rate in the DAW and in SoftNorns.
+- Use the same sample rate in the DAW and in Noodles.
 - In Reaper, turn on **Prevent anticipative FX** in the track's performance options.
 - The DAW's MIDI arrives as the device **virtual**.
 - Tempo sync: **PARAMETERS > CLOCK > source > host**. Scripts that use the norns clock follow.
-- One plugin at a time connects. While it is loaded, SoftNorns's sound goes to the DAW; remove
-  the plugin to hear SoftNorns directly again.
+- One plugin at a time connects. While it is loaded, Noodles's sound goes to the DAW; remove
+  the plugin to hear Noodles directly again.
 
 ## If something is wrong
 
 | Problem | Try |
 |---|---|
-| "JACK or SoftNorns is already running" | Close the other copy; if none is visible, restart the PC |
+| "JACK or Noodles is already running" | Close the other copy; if none is visible, restart the PC |
 | No sound | Choose the soundcard again; check the OUT fader and MUTE |
-| Crackles or distortion | Set your soundcard driver's buffer and SoftNorns's (press a key at start) to the same size; try 512 |
+| Crackles or distortion | Set your soundcard driver's buffer and Noodles's (press a key at start) to the same size; try 512 |
 | Crackles only in the DAW | Raise the plugin's **Safety Buffer** |
-| The plugin only passes audio through | Start SoftNorns; remove other copies of the plugin |
+| The plugin only passes audio through | Start Noodles; remove other copies of the plugin |
 | Anything else | The logs are in the `norns-home` folder |
 
 ## Setting up another PC
 
 **There is no installer yet**, and copying the folder is not enough. A new PC needs JACK2,
-SuperCollider 3.14.1, MSYS2 and Microsoft's C++ runtime, installed where SoftNorns looks for
+SuperCollider 3.14.1, MSYS2 and Microsoft's C++ runtime, installed where Noodles looks for
 them, plus the programs built for this port. For building it yourself, see [README.md](README.md).
 
 Crow, serial devices and gamepads do not work yet.

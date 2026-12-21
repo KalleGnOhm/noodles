@@ -1,4 +1,4 @@
-// between SoftNorns and the plugin's window, on one computer: SoftNorns puts its screen in
+// between Noodles and the plugin's window, on one computer: Noodles puts its screen in
 // shared memory, the window sends K1-K3 and E1-E3 by UDP. used by
 // matron/src/platform/windows/remote_win.c and remote_view.h
 #pragma once
@@ -6,10 +6,10 @@
 #include <stdint.h>
 
 #define SN_REMOTE_PORT 10204
-#define SN_SCREEN_NAME "Local\\SoftNornsScreen"
-#define SN_RUNNING_NAME "Local\\SoftNornsRunning"   // held by SoftNorns
-#define SN_LAUNCHER_NAME "Local\\SoftNornsLauncher" // held by "SoftNorns.exe"
-#define SN_REG_KEY "Software\\SoftNorns"            // HKCU; "Launcher": path of that program
+#define SN_SCREEN_NAME "Local\\NoodlesScreen"
+#define SN_RUNNING_NAME "Local\\NoodlesRunning"   // held by Noodles
+#define SN_LAUNCHER_NAME "Local\\NoodlesLauncher" // held by "Noodles.exe"
+#define SN_REG_KEY "Software\\Noodles"            // HKCU; "Launcher": path of that program
 #define SN_REG_VALUE "Launcher"
 
 typedef struct {

@@ -54,7 +54,7 @@ add_executable(Verdandi
   ${MAC}/varc_skin.c ${MAC}/vkeys_skin.c ${MAC}/vcrow_skin.c ${MAC}/vcrow_sim.c ${W}/vcrow_win.c ${W}/vpanes.cc ${W}/remote_win.c ${W}/settings_win.cc
   ${W}/main.cc ${W}/sdl_window.cc ${W}/sidecar_win.cc ${W}/stat_win.cc ${W}/devices_null.cc ${W}/glob.c ${W}/device_monitor_win.cc)
 # the Windows stand-in headers come first
-set_target_properties(Verdandi PROPERTIES OUTPUT_NAME SoftNorns)
+set_target_properties(Verdandi PROPERTIES OUTPUT_NAME Noodles)
 target_include_directories(Verdandi PRIVATE
   ${W}/include ${MAC}/include ${MAC} ${M}
   ${T}/concurrentqueue ${T}/readerwriterqueue ${R}/crone ${R}/crone/src ${R}/crone/faust
@@ -92,7 +92,7 @@ if(EXISTS ${VST3_SDK}/public.sdk/source/vst/vstsinglecomponenteffect.cpp)
   set(P ${VST3_SDK}/public.sdk/source)
   set(B ${VST3_SDK}/base/source)
   set(I ${VST3_SDK}/pluginterfaces/base)
-  # the norns window is drawn with the same code as SoftNorns, cairo linked in
+  # the norns window is drawn with the same code as Noodles, cairo linked in
   pkg_check_modules(CAIRO_STATIC REQUIRED cairo)
   add_library(vst3 MODULE ${R}/windows/vst3/plugin.cpp ${MAC}/device_skin.c ${MAC}/skin_theme.c
     ${I}/coreiids.cpp ${I}/funknown.cpp ${I}/ustring.cpp ${I}/conststringtable.cpp
@@ -109,18 +109,18 @@ if(EXISTS ${VST3_SDK}/public.sdk/source/vst/vstsinglecomponenteffect.cpp)
   target_compile_definitions(vst3 PRIVATE CAIRO_WIN32_STATIC_BUILD SKIN_NO_SETUP)
   # all of the runtime inside: the DAW has no MSYS2 on its path
   target_link_options(vst3 PRIVATE -static)
-  set_target_properties(vst3 PROPERTIES PREFIX "" SUFFIX ".vst3" OUTPUT_NAME SoftNorns
-    LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/SoftNorns.vst3/Contents/x86_64-win)
+  set_target_properties(vst3 PROPERTIES PREFIX "" SUFFIX ".vst3" OUTPUT_NAME Noodles
+    LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/Noodles.vst3/Contents/x86_64-win)
 endif()
 
 # the double-click launcher; it belongs in the folder above the repository
 add_executable(launcher ${R}/windows/launcher.c)
 target_compile_definitions(launcher PRIVATE _WIN32_WINNT=0x0A00)
 target_link_options(launcher PRIVATE -static -municode -mwindows)
-set_target_properties(launcher PROPERTIES OUTPUT_NAME "SoftNorns"
+set_target_properties(launcher PROPERTIES OUTPUT_NAME "Noodles"
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/launcher)
   # the icon of the starter and of the norns window (SDL takes the program's own for its windows)
   enable_language(RC)
   foreach(t Verdandi launcher)
-    target_sources(${t} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/softnorns.rc)
+    target_sources(${t} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/noodles.rc)
   endforeach()

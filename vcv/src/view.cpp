@@ -37,7 +37,7 @@ static const struct Lift {
 
 bool view_read(NornsView &v, uint32_t *frame) {
     if (!view_running()) return false;
-    // opened for each look, so that nothing of a closed SoftNorns stays behind
+    // opened for each look, so that nothing of a closed Noodles stays behind
     HANDLE map = OpenFileMappingA(FILE_MAP_READ, FALSE, SN_SCREEN_NAME);
     if (!map) return false;
     const sn_screen_t *s = (const sn_screen_t *)MapViewOfFile(map, FILE_MAP_READ, 0, 0, sizeof(sn_screen_t));

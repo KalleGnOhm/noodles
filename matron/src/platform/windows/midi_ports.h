@@ -19,6 +19,6 @@ std::map<std::string, midi_port> midi_ports_list(void);
 bool midi_port_find(const char *path, int *in, int *out);
 
 // the on-screen keyboard (vpanes.cc): a MIDI device with no WinMM port behind it
-#define KEYS_MIDI_PATH "softnorns:keys"
-#define KEYS_MIDI_NAME "SoftNorns keys"
-extern "C" void softnorns_keys_send(const unsigned char *data, unsigned n);
+#define KEYS_MIDI_PATH "noodles:keys"
+#define KEYS_MIDI_NAME "Noodles keys"
+extern "C" void noodles_keys_send(const unsigned char *data, unsigned n);

@@ -30,7 +30,7 @@ std::vector<Card> cards() {
     si.dwFlags = STARTF_USESTDHANDLES;
     si.hStdOutput = si.hStdError = write;
     PROCESS_INFORMATION pi;
-    char cmd[] = "jackd.exe -n softnorns-list -d portaudio -l";
+    char cmd[] = "jackd.exe -n noodles-list -d portaudio -l";
     BOOL started = CreateProcessA(NULL, cmd, NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi);
     CloseHandle(write);
     std::string text;
@@ -105,9 +105,9 @@ bool save(const std::wstring &path, const Settings &s) {
 } // namespace
 
 bool settings_menu(HWND owner) {
-    const wchar_t *env = _wgetenv(L"SOFTNORNS_SETTINGS");
+    const wchar_t *env = _wgetenv(L"NOODLES_SETTINGS");
     if (!env || !*env) {
-        MessageBoxW(owner, L"Start SoftNorns with the SoftNorns.exe in the project folder to change the soundcard here.", L"SoftNorns",
+        MessageBoxW(owner, L"Start Noodles with the Noodles.exe in the project folder to change the soundcard here.", L"Noodles",
                     MB_OK | MB_ICONINFORMATION);
         return false;
     }
@@ -154,12 +154,12 @@ bool settings_menu(HWND owner) {
         s.rate = rates[picked - 300];
     }
     if (s.device == was.device && s.buffer == was.buffer && s.rate == was.rate) return false;
-    if (MessageBoxW(owner, L"SoftNorns restarts to use this, and the running script stops.\n\nRestart now?",
-                    L"SoftNorns", MB_YESNO | MB_ICONQUESTION) != IDYES) {
+    if (MessageBoxW(owner, L"Noodles restarts to use this, and the running script stops.\n\nRestart now?",
+                    L"Noodles", MB_YESNO | MB_ICONQUESTION) != IDYES) {
         return false;
     }
     if (!save(path, s)) {
-        MessageBoxW(owner, L"The settings could not be saved.", L"SoftNorns", MB_OK | MB_ICONWARNING);
+        MessageBoxW(owner, L"The settings could not be saved.", L"Noodles", MB_OK | MB_ICONWARNING);
         return false;
     }
     // the launcher starts again when it finds this

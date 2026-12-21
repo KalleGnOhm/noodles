@@ -28,14 +28,14 @@ static const double fader_cap_w = 34, fader_cap_h = 18;
 static const double mute_x = 886, mute_y = 520, mute_w = 54, mute_h = 34;
 static const double bezel_pad = 14;
 static const double setup_x = 886, setup_y = 70; // as wide as MUTE, as high as the top row
-// SoftNorns' own button: the plugin's window is built without it
+// Noodles' own button: the plugin's window is built without it
 #if defined(_WIN32) && !defined(SKIN_NO_SETUP)
 #define SETUP 1
 #else
 #define SETUP 0
 #endif
 
-// SoftNorns on Windows: the black look has keyboard keycaps and larger knobs
+// Noodles on Windows: the black look has keyboard keycaps and larger knobs
 #ifdef _WIN32
 #define CAPS 1
 #else
@@ -355,14 +355,14 @@ static void flat_label(cairo_t *cr, pt_t c, double r, const char *text) {
     cairo_show_text(cr, text);
 }
 
-// "SoftNorns" in the screen's own pixel font (norns.ttf at 8 px), white, under the screen
+// "Noodles" in the screen's own pixel font (norns.ttf at 8 px), white, under the screen
 static void flat_name(cairo_t *cr) {
     static const char *rows[] = {
-        ".###........#..#..#..#...................",
-        "#.....##...#..###.##.#..##..#.#.###...###",
-        ".##..#..#.###..#..#.##.#..#.##..#..#.##..",
-        "...#.#..#..#...#..#..#.#..#.#...#..#...##",
-        "###...##...#....#.#..#..##..#...#..#.###.",
+        "#..#..............#.#..........",
+        "##.#..##...##...###.#..##...###",
+        "#.##.#..#.#..#.#..#.#.####.##..",
+        "#..#.#..#.#..#.#..#.#.#......##",
+        "#..#..##...##...###.#..###.###.",
     };
     const double px = 4; // layout units per font pixel
     double x = bezel_x + bezel_w / 2 - (int)strlen(rows[0]) * px / 2;

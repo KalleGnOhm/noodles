@@ -1,4 +1,4 @@
--- SoftNorns test
+-- Noodles test
 -- v1.0.0
 --
 -- one page per thing to check
@@ -129,7 +129,7 @@ local function sequence()
 end
 
 function init()
-  params:add_separator("SoftNorns test")
+  params:add_separator("Noodles test")
   params:add_number("root", "root note", 36, 84, 60)
   params:add_control("release", "release", controlspec.new(0.05, 3, "exp", 0, 0.5, "s"))
   params:set_action("release", function(x) engine.release(x) end)

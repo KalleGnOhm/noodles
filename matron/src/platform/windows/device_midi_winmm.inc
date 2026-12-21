@@ -92,7 +92,7 @@ static void winmm_open_in(struct winmm_port *p, UINT index, const char *name) {
 static struct winmm_port *keys_port;
 static pthread_mutex_t keys_lock = PTHREAD_MUTEX_INITIALIZER;
 
-void softnorns_keys_send(const unsigned char *data, unsigned n) {
+void noodles_keys_send(const unsigned char *data, unsigned n) {
     pthread_mutex_lock(&keys_lock);
     if (keys_port != NULL) {
         winmm_queue(keys_port, data, n);

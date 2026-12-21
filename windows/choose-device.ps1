@@ -1,5 +1,5 @@
 # Asks for a soundcard, sample rate and buffer size and writes them to $File, which
-# "SoftNorns.exe" reads: the device name, the rate, "buffer N", and "output-only" for a
+# "Noodles.exe" reads: the device name, the rate, "buffer N", and "output-only" for a
 # device without inputs.
 param(
     [Parameter(Mandatory)][string]$File,

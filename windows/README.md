@@ -1,4 +1,4 @@
-# SoftNorns on Windows (work in progress)
+# Noodles on Windows (work in progress)
 
 Based on [Verdandi](https://github.com/ha1dcre/verdandi), a macOS port of norns.
 
@@ -40,20 +40,20 @@ libmonome, built from `..\deps-win\libmonome` (monome/libmonome at the commit
 Close serialosc and other programs using the device first.
 
 ## Start by double-click
-`ninja -C build-windows launcher` builds `launcher/SoftNorns.exe`; copy it to the folder that holds
+`ninja -C build-windows launcher` builds `launcher/Noodles.exe`; copy it to the folder that holds
 this repository. On the first start it asks for the soundcard, sample rate and buffer size (`choose-device.ps1`)
-and saves them in `softnorns-device.txt` beside it. Later they are changed with SETUP in the norns
-window, which restarts SoftNorns. The launcher has no window; what run.ps1 prints is in
+and saves them in `noodles-device.txt` beside it. Later they are changed with SETUP in the norns
+window, which restarts Noodles. The launcher has no window; what run.ps1 prints is in
 `norns-home\launcher.log`.
 
 ## VST3 plugin
-Two plugins in one file: **SoftNorns** (instrument) and **SoftNorns FX** (effect). Like the Mac's
+Two plugins in one file: **Noodles** (instrument) and **Noodles FX** (effect). Like the Mac's
 AUv3 they do not run norns themselves: start run.ps1 first, then the DAW's audio, MIDI, tempo and
 transport go to that norns and its output comes back. One instance at a time has norns; further
 ones pass audio through.
 
 Build (needs `github.com/steinbergmedia/vst3sdk` with submodules in `../deps-win/vst3sdk`):
-`ninja -C build-windows vst3` gives `build-windows/SoftNorns.vst3`. Copy that folder to a VST3
+`ninja -C build-windows vst3` gives `build-windows/Noodles.vst3`. Copy that folder to a VST3
 path of the DAW (in Reaper: Preferences > Plug-ins > VST, add the path, Re-scan).
 
 `daw-bridge` is `macos/auv3/auv3_bridge.c` built for Windows; run.ps1 starts it. The plugin talks

@@ -1,15 +1,15 @@
 {
-  "slug": "SoftNorns",
-  "name": "SoftNorns",
+  "slug": "Noodles",
+  "name": "Noodles",
   "version": "2.0.0",
   "license": "GPL-3.0-or-later",
-  "brand": "SoftNorns",
+  "brand": "Noodles",
   "author": "chall",
   "modules": [
     {
-      "slug": "SoftNorns",
-      "name": "SoftNorns",
-      "description": "Audio, MIDI and clock to and from SoftNorns running on the same computer",
+      "slug": "Noodles",
+      "name": "Noodles",
+      "description": "Audio, MIDI and clock to and from Noodles running on the same computer",
       "tags": ["External", "Effect", "MIDI"]
     }
   ]
