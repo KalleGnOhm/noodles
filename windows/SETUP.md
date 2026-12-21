@@ -47,6 +47,19 @@ Plug it into the PC's USB and close serialosc if you run it. If it stays dark:
 
 Controllers are found when you plug them in. Choose them in **SYSTEM > DEVICES > MIDI**.
 
+## Virtual devices
+
+The **GRID**, **ARC**, **KEYS** and **CROW** buttons open on-screen devices. Press again to close.
+
+- **Arc:** drag a knob up or down, or use the mouse wheel, to turn it (Shift for fine); right-click to push.
+- **Keys:** click the keys (right-click holds a note), or type on A-row keys with the window in front;
+  Z/X change octave, C/V velocity. Scripts see it as the MIDI device "SoftNorns keys".
+- **Crow:** drag an input up or down to set its voltage, double-click for 0 V, right-click for a gate.
+
+## Look
+
+SoftNorns is black. Right-click beside the controls to switch between **Black** and **Aluminium**.
+
 ## In your DAW (tested with Reaper)
 
 1. Once: **Preferences > Plug-ins > VST**, add the `vst3` folder, **Re-scan**.

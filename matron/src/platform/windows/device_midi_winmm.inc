@@ -87,8 +87,22 @@ static void winmm_open_in(struct winmm_port *p, UINT index, const char *name) {
     midiInStart(p->in);
 }
 
+static struct winmm_port *keys_port;
+static pthread_mutex_t keys_lock = PTHREAD_MUTEX_INITIALIZER;
+
+void softnorns_keys_send(const unsigned char *data, unsigned n) {
+    pthread_mutex_lock(&keys_lock);
+    if (keys_port != NULL) {
+        winmm_queue(keys_port, data, n);
+    }
+    pthread_mutex_unlock(&keys_lock);
+}
+
 unsigned int dev_midi_port_count(const char *path) {
     int in, out;
+    if (strcmp(path, KEYS_MIDI_PATH) == 0) {
+        return 1;
+    }
     return midi_port_find(path, &in, &out) ? 1 : 0;
 }
 
@@ -96,8 +110,9 @@ int dev_midi_init(void *self, unsigned int, bool) {
     struct dev_midi *midi = (struct dev_midi *)self;
     struct dev_common *base = (struct dev_common *)self;
 
-    int in, out;
-    if (!midi_port_find(base->path, &in, &out)) {
+    int in = -1, out = -1;
+    bool keys = strcmp(base->path, KEYS_MIDI_PATH) == 0;
+    if (!keys && !midi_port_find(base->path, &in, &out)) {
         return -1;
     }
     struct winmm_port *p = (struct winmm_port *)calloc(1, sizeof(*p));
@@ -114,6 +129,15 @@ int dev_midi_init(void *self, unsigned int, bool) {
     if (out >= 0 && midiOutOpen(&p->out, (UINT)out, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR) {
         fprintf(stderr, "dev_midi: cannot open output %s (in use by another program?)\n", base->name);
         p->out = NULL;
+    }
+    if (keys) {
+        pthread_mutex_lock(&keys_lock);
+        keys_port = p;
+        pthread_mutex_unlock(&keys_lock);
+        base->start = &dev_midi_start;
+        base->deinit = &dev_midi_deinit;
+        midi->clock_enabled = true;
+        return 0;
     }
     if (p->in == NULL && p->out == NULL) {
         dev_midi_deinit(self);
@@ -175,6 +199,11 @@ void dev_midi_deinit(void *self) {
         return;
     }
     p->closing = true;
+    pthread_mutex_lock(&keys_lock);
+    if (keys_port == p) {
+        keys_port = NULL;
+    }
+    pthread_mutex_unlock(&keys_lock);
     if (p->in != NULL) {
         midiInStop(p->in);
         midiInReset(p->in); // hands the sysex buffers back
@@ -240,6 +269,9 @@ ssize_t dev_midi_send(void *self, uint8_t *data, size_t n) {
         return (ssize_t)n; // the virtual port
     }
     if (p->out == NULL) {
+        if (p == keys_port) {
+            return (ssize_t)n; // notes sent to the keyboard go nowhere
+        }
         return -1;
     }
     // WinMM takes one message at a time

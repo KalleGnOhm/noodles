@@ -19,8 +19,10 @@
 #include "serial_ports.h"
 #include "vgrid_win.h"
 
-// the virtual grid has no port: its "serial line" is a queue in this process
-#define VIRTUAL_FD (-2)
+// the virtual grid and arc have no port: their "serial lines" are queues in this process,
+// with the descriptors -2 and -3
+#define IS_VIRTUAL(fd) ((fd) <= -2)
+#define VIRTUAL_DEVICE(fd) (-2 - (fd))
 
 // a device that never answers must not hang startup: waiting fails this long after opening.
 // only the protocols' opening handshake waits.
@@ -33,8 +35,8 @@ static HANDLE handle_of(monome_t *monome) {
 
 // bytes waiting, -1 if the port is gone
 static long queued(monome_t *monome) {
-    if (monome->fd == VIRTUAL_FD) {
-        return (long)vgrid_win_queued();
+    if (IS_VIRTUAL(monome->fd)) {
+        return (long)vgrid_win_queued(VIRTUAL_DEVICE(monome->fd));
     }
     HANDLE h = handle_of(monome);
     DWORD errors;
@@ -43,7 +45,7 @@ static long queued(monome_t *monome) {
 }
 
 char *monome_platform_get_dev_serial(const char *path) {
-    if (strcmp(path, VGRID_WIN_PATH) == 0) {
+    if (vgrid_win_device(path) >= 0) {
         return _strdup(strchr(path, '-') + 1);
     }
     struct serial_port ports[64];
@@ -57,8 +59,8 @@ char *monome_platform_get_dev_serial(const char *path) {
 }
 
 int monome_platform_open(monome_t *monome, const monome_devmap_t *m, const char *dev) {
-    if (strcmp(dev, VGRID_WIN_PATH) == 0) {
-        monome->fd = VIRTUAL_FD;
+    if (vgrid_win_device(dev) >= 0) {
+        monome->fd = -2 - vgrid_win_device(dev);
         open_deadline = GetTickCount64() + OPEN_TIMEOUT_MS;
         return 0;
     }
@@ -106,7 +108,7 @@ err:
 }
 
 int monome_platform_close(monome_t *monome) {
-    return monome->fd == VIRTUAL_FD ? 0 : !!_close(monome->fd);
+    return IS_VIRTUAL(monome->fd) ? 0 : !!_close(monome->fd);
 }
 
 // one overlapped read or write, so that writing does not wait behind reading
@@ -125,8 +127,8 @@ static long transfer(HANDLE h, void *buf, size_t n, int writing) {
 }
 
 ssize_t monome_platform_write(monome_t *monome, const uint8_t *buf, size_t nbyte) {
-    if (monome->fd == VIRTUAL_FD) {
-        vgrid_win_write(buf, nbyte);
+    if (IS_VIRTUAL(monome->fd)) {
+        vgrid_win_write(VIRTUAL_DEVICE(monome->fd), buf, nbyte);
         return nbyte;
     }
     return transfer(handle_of(monome), (void *)buf, nbyte, 1);
@@ -134,8 +136,8 @@ ssize_t monome_platform_write(monome_t *monome, const uint8_t *buf, size_t nbyte
 
 // nothing waiting returns 0 at once; a message that has begun is waited for briefly
 ssize_t monome_platform_read(monome_t *monome, uint8_t *buf, size_t nbyte) {
-    if (monome->fd == VIRTUAL_FD) {
-        return vgrid_win_read(buf, nbyte);
+    if (IS_VIRTUAL(monome->fd)) {
+        return vgrid_win_read(VIRTUAL_DEVICE(monome->fd), buf, nbyte);
     }
     size_t total = 0;
     for (int idle = 0; total < nbyte && idle < 25;) {

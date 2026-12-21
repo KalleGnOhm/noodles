@@ -2,6 +2,7 @@
  * device_skin.c: see device_skin.h
  */
 
+#include <string.h>
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -26,6 +27,35 @@ static const double fader_x = 913, fader_top = 196, fader_bottom = 486;
 static const double fader_cap_w = 34, fader_cap_h = 18;
 static const double mute_x = 886, mute_y = 520, mute_w = 54, mute_h = 34;
 static const double bezel_pad = 14;
+
+// SoftNorns on Windows: the black look has keyboard keycaps and larger knobs
+#ifdef _WIN32
+#define CAPS 1
+#else
+#define CAPS 0
+#endif
+static const double big_knob_r = 50;
+
+// in the black look E2 and E3 are centred between the screen and the fader, and K2 and K3
+// sit straight under them
+static pt_t enc_at(int i) {
+    pt_t p = enc_pos[i];
+    if (CAPS && i > 0 && skin_style() == SKIN_STYLE_FLAT) {
+        double middle = (bezel_x + bezel_w + fader_x - 20) / 2; // 20: the fader's scale marks
+        p.x += middle - (enc_pos[1].x + enc_pos[2].x) / 2;
+    }
+    return p;
+}
+
+static pt_t key_at(int i) {
+    pt_t p = key_pos[i];
+    if (CAPS && i > 0 && skin_style() == SKIN_STYLE_FLAT) p.x = enc_at(i).x;
+    return p;
+}
+
+static double enc_reach(void) {
+    return CAPS && skin_style() == SKIN_STYLE_FLAT ? big_knob_r + 2 : enc_r;
+}
 
 // the button row along the top: menu pages on the left, tools on the right, from the left
 // of the bezel to the right of E3 (77-865): 63 wide, 6 apart, 23.5 between the groups
@@ -122,10 +152,10 @@ int skin_hit(const skin_geom_t *g, double x, double y) {
         }
     }
     for (int i = 0; i < 3; i++) {
-        if (dist(p, key_pos[i]) <= key_r + 6) {
+        if (dist(p, key_at(i)) <= key_r + 6) {
             return SKIN_K1 + i;
         }
-        if (dist(p, enc_pos[i]) <= enc_r + 6) {
+        if (dist(p, enc_at(i)) <= enc_reach() + 6) {
             return SKIN_E1 + i;
         }
     }
@@ -158,7 +188,7 @@ int skin_nearest_enc(const skin_geom_t *g, double x, double y) {
     pt_t p = to_units(g, x, y);
     int best = 0;
     for (int i = 1; i < 3; i++) {
-        if (dist(p, enc_pos[i]) < dist(p, enc_pos[best])) {
+        if (dist(p, enc_at(i)) < dist(p, enc_at(best))) {
             best = i;
         }
     }
@@ -313,6 +343,27 @@ static void flat_label(cairo_t *cr, pt_t c, double r, const char *text) {
     cairo_show_text(cr, text);
 }
 
+// "SoftNorns" in the screen's own pixel font (norns.ttf at 8 px), white, under the screen
+static void flat_name(cairo_t *cr) {
+    static const char *rows[] = {
+        ".###........#..#..#..#...................",
+        "#.....##...#..###.##.#..##..#.#.###...###",
+        ".##..#..#.###..#..#.##.#..#.##..#..#.##..",
+        "...#.#..#..#...#..#..#.#..#.#...#..#...##",
+        "###...##...#....#.#..#..##..#...#..#.###.",
+    };
+    const double px = 4; // layout units per font pixel
+    double x = bezel_x + bezel_w / 2 - (int)strlen(rows[0]) * px / 2;
+    double y = (bezel_y + bezel_h + SKIN_H - 5 * px) / 2;
+    for (int r = 0; r < 5; r++) {
+        for (int c = 0; rows[r][c]; c++) {
+            if (rows[r][c] == '#') cairo_rectangle(cr, x + c * px, y + r * px, px, px);
+        }
+    }
+    hex(cr, "ffffff", 1);
+    cairo_fill(cr);
+}
+
 static void flat_static(cairo_t *cr, const skin_geom_t *g) {
     flat_rgb(cr, FLAT_BG, 1);
     cairo_paint(cr);
@@ -331,13 +382,97 @@ static void flat_static(cairo_t *cr, const skin_geom_t *g) {
     cairo_stroke(cr);
     static const char *names[3][2] = {{"K1", "E1"}, {"K2", "E2"}, {"K3", "E3"}};
     for (int i = 0; i < 3; i++) {
-        flat_label(cr, key_pos[i], key_r, names[i][0]);
-        flat_label(cr, enc_pos[i], enc_r, names[i][1]);
+        flat_label(cr, key_at(i), key_r, names[i][0]);
+        flat_label(cr, enc_at(i), enc_reach(), names[i][1]);
     }
+    if (CAPS) flat_name(cr);
+}
+
+#define FLAT_DOT_STEP (2 * M_PI / 64)
+
+// a keycap seen from above: the sloped sides, and the top face that sinks when pressed
+static void keycap(cairo_t *cr, double x, double y, double w, double h, double r, int down, int hover) {
+    // the gap round the cap, as in a switch plate
+    rounded_rect(cr, x - 2, y - 2, w + 4, h + 4, r + 2);
+    flat_rgb(cr, FLAT_BG, 1);
+    cairo_fill(cr);
+    // sides
+    rounded_rect(cr, x, y, w, h, r);
+    cairo_pattern_t *p = cairo_pattern_create_linear(0, y, 0, y + h);
+    stop(p, 0, "3a3a41", 1);
+    stop(p, 1, "1d1d21", 1);
+    cairo_set_source(cr, p);
+    cairo_fill(cr);
+    cairo_pattern_destroy(p);
+    // top face, slightly dished
+    double side = w * 0.09 < 5 ? 5 : w * 0.09;
+    double top = y + (down ? 5 : 2.5), bottom = y + h - (down ? 4 : 7.5);
+    rounded_rect(cr, x + side, top, w - 2 * side, bottom - top, r * 0.8);
+    p = cairo_pattern_create_linear(0, top, 0, bottom);
+    stop(p, 0, down ? "202024" : hover ? "303037" : "29292f", 1);
+    stop(p, 1, down ? "2a2a30" : hover ? "45454e" : "3b3b43", 1);
+    cairo_set_source(cr, p);
+    cairo_fill_preserve(cr);
+    cairo_pattern_destroy(p);
+    cairo_set_line_width(cr, 1);
+    cairo_set_source_rgba(cr, 1, 1, 1, 0.09);
+    cairo_stroke(cr);
+}
+
+// a large knob: ridged side, a top face, a pointer that walks round with the turns
+static void big_knob(cairo_t *cr, pt_t c, int ticks, int hover) {
+    const double r = big_knob_r, top = r - 9;
+    const int ridges = 48;
+    double a = ticks * (2 * M_PI / ridges / 3);
+    circle(cr, c.x, c.y + 4, r + 2);
+    cairo_set_source_rgba(cr, 0, 0, 0, 0.45);
+    cairo_fill(cr);
+    circle(cr, c.x, c.y, r);
+    cairo_pattern_t *p = cairo_pattern_create_linear(0, c.y - r, 0, c.y + r);
+    stop(p, 0, "45454d", 1);
+    stop(p, 1, "202025", 1);
+    cairo_set_source(cr, p);
+    cairo_fill(cr);
+    cairo_pattern_destroy(p);
+    cairo_set_line_width(cr, 2.2);
+    for (int i = 0; i < ridges; i++) {
+        double t = a + i * (2 * M_PI / ridges);
+        cairo_move_to(cr, c.x + cos(t) * (top + 2), c.y + sin(t) * (top + 2));
+        cairo_line_to(cr, c.x + cos(t) * (r - 1), c.y + sin(t) * (r - 1));
+    }
+    cairo_set_source_rgba(cr, 0, 0, 0, 0.45);
+    cairo_stroke(cr);
+    circle(cr, c.x, c.y, top);
+    p = cairo_pattern_create_linear(0, c.y - top, 0, c.y + top);
+    stop(p, 0, hover ? "46464f" : "3a3a42", 1);
+    stop(p, 1, hover ? "303037" : "26262b", 1);
+    cairo_set_source(cr, p);
+    cairo_fill_preserve(cr);
+    cairo_pattern_destroy(p);
+    cairo_set_line_width(cr, 1);
+    cairo_set_source_rgba(cr, 1, 1, 1, 0.1);
+    cairo_stroke(cr);
+    double m = -M_PI / 2 + ticks * FLAT_DOT_STEP;
+    cairo_set_line_width(cr, 3.5);
+    cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+    cairo_move_to(cr, c.x + cos(m) * (top * 0.45), c.y + sin(m) * (top * 0.45));
+    cairo_line_to(cr, c.x + cos(m) * (top - 5), c.y + sin(m) * (top - 5));
+    flat_rgb(cr, FLAT_ACCENT, 1);
+    cairo_stroke(cr);
+    cairo_set_line_cap(cr, CAIRO_LINE_CAP_BUTT);
 }
 
 // a round key: lit while held
 static void flat_key(cairo_t *cr, pt_t c, int down, int hover) {
+    if (CAPS) {
+        keycap(cr, c.x - 31, c.y - 31, 62, 62, 9, down, hover);
+        if (down) { // lit under the legend
+            circle(cr, c.x, c.y, 6);
+            flat_rgb(cr, FLAT_ACCENT, 1);
+            cairo_fill(cr);
+        }
+        return;
+    }
     circle(cr, c.x, c.y, 25);
     flat_rgb(cr, down ? FLAT_ACCENT : hover ? FLAT_FACE_UP
                                             : FLAT_FACE,
@@ -346,8 +481,11 @@ static void flat_key(cairo_t *cr, pt_t c, int down, int hover) {
 }
 
 // an endless knob: a dot walks round it with the turns
-#define FLAT_DOT_STEP (2 * M_PI / 64)
 static void flat_knob(cairo_t *cr, pt_t c, int ticks, int hover) {
+    if (CAPS) {
+        big_knob(cr, c, ticks, hover);
+        return;
+    }
     circle(cr, c.x, c.y, 31);
     flat_rgb(cr, hover ? FLAT_FACE_UP : FLAT_FACE, 1);
     cairo_fill(cr);
@@ -422,21 +560,21 @@ void skin_draw_static(cairo_t *cr, const skin_geom_t *g) {
     draw_bezel(cr);
     static const char *names[3][2] = {{"K1", "E1"}, {"K2", "E2"}, {"K3", "E3"}};
     for (int i = 0; i < 3; i++) {
-        draw_washer(cr, enc_pos[i]);
+        draw_washer(cr, enc_at(i));
         // key well
-        circle(cr, key_pos[i].x, key_pos[i].y, key_r);
-        cairo_pattern_t *p = cairo_pattern_create_linear(0, key_pos[i].y - key_r, 0, key_pos[i].y + key_r);
+        circle(cr, key_at(i).x, key_at(i).y, key_r);
+        cairo_pattern_t *p = cairo_pattern_create_linear(0, key_at(i).y - key_r, 0, key_at(i).y + key_r);
         stop(p, 0, "8e9196", 1);
         stop(p, 1, "e3e5e8", 1);
         cairo_set_source(cr, p);
         cairo_fill(cr);
         cairo_pattern_destroy(p);
-        circle(cr, key_pos[i].x, key_pos[i].y, key_r - 4);
+        circle(cr, key_at(i).x, key_at(i).y, key_r - 4);
         hex(cr, "161618", 1);
         cairo_fill(cr);
 
-        draw_label(cr, key_pos[i], key_r, names[i][0]);
-        draw_label(cr, enc_pos[i], enc_r, names[i][1]);
+        draw_label(cr, key_at(i), key_r, names[i][0]);
+        draw_label(cr, enc_at(i), enc_r, names[i][1]);
     }
     cairo_restore(cr);
 }
@@ -571,12 +709,16 @@ static void draw_button(cairo_t *cr, int i, const skin_state_t *st) {
     double x = b->x, y = button_y, dy = down ? 1.2 : 0;
 
     if (FLAT) {
-        dy = 0;
-        rounded_rect(cr, x, y, button_w, button_h, 8);
-        flat_rgb(cr, down ? FLAT_FACE_DOWN : st->hover == id ? FLAT_FACE_UP
-                                                             : FLAT_FACE,
-                 1);
-        cairo_fill(cr);
+        dy = CAPS ? (down ? 0.5 : -2.5) : 0; // the legend sits on the cap's top
+        if (CAPS) {
+            keycap(cr, x, y, button_w, button_h, 7, down, st->hover == id);
+        } else {
+            rounded_rect(cr, x, y, button_w, button_h, 8);
+            flat_rgb(cr, down ? FLAT_FACE_DOWN : st->hover == id ? FLAT_FACE_UP
+                                                                 : FLAT_FACE,
+                     1);
+            cairo_fill(cr);
+        }
     } else {
         // well
         rounded_rect(cr, x - 2.5, y - 2.5, button_w + 5, button_h + 5, 10);
@@ -686,12 +828,16 @@ static void draw_toast(cairo_t *cr, const char *text, int recording) {
 // MUTE, dark flat: a button like the others
 static void flat_mute(cairo_t *cr, const skin_state_t *st) {
     int down = st->button_down == SKIN_MUTE;
-    rounded_rect(cr, mute_x, mute_y, mute_w, mute_h, 7);
-    flat_rgb(cr, down ? FLAT_FACE_DOWN : st->hover == SKIN_MUTE ? FLAT_FACE_UP
-                                                                : FLAT_FACE,
-             1);
-    cairo_fill(cr);
-    double mid = mute_y + mute_h / 2;
+    if (CAPS) {
+        keycap(cr, mute_x, mute_y, mute_w, mute_h, 7, down, st->hover == SKIN_MUTE);
+    } else {
+        rounded_rect(cr, mute_x, mute_y, mute_w, mute_h, 7);
+        flat_rgb(cr, down ? FLAT_FACE_DOWN : st->hover == SKIN_MUTE ? FLAT_FACE_UP
+                                                                    : FLAT_FACE,
+                 1);
+        cairo_fill(cr);
+    }
+    double mid = mute_y + mute_h / 2 - (CAPS ? (down ? -0.5 : 2.5) : 0);
     draw_led(cr, mute_x + 10, mid, st->out_muted);
     cairo_select_font_face(cr, "Helvetica Neue", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
     cairo_set_font_size(cr, 10);
@@ -846,11 +992,11 @@ void skin_draw_controls(cairo_t *cr, const skin_geom_t *g, const skin_state_t *s
     }
     for (int i = 0; i < 3; i++) {
         if (FLAT) {
-            flat_key(cr, key_pos[i], st->key_down[i], st->hover == SKIN_K1 + i);
-            flat_knob(cr, enc_pos[i], st->enc_ticks[i], st->hover == SKIN_E1 + i);
+            flat_key(cr, key_at(i), st->key_down[i], st->hover == SKIN_K1 + i);
+            flat_knob(cr, enc_at(i), st->enc_ticks[i], st->hover == SKIN_E1 + i);
         } else {
-            draw_key(cr, key_pos[i], st->key_down[i], st->hover == SKIN_K1 + i);
-            draw_knob(cr, enc_pos[i], st->enc_ticks[i], st->hover == SKIN_E1 + i);
+            draw_key(cr, key_at(i), st->key_down[i], st->hover == SKIN_K1 + i);
+            draw_knob(cr, enc_at(i), st->enc_ticks[i], st->hover == SKIN_E1 + i);
         }
     }
     draw_fader(cr, st);

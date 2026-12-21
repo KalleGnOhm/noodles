@@ -24,6 +24,15 @@ names, plugin IDs and internal identifiers keep the old name. Older entries say 
   With no real grid connected it takes slot 1.
 - A separate screen refresh thread, and merged redraws so busy scripts no longer freeze the window.
 
+- Virtual arc (4 rings), keyboard (MIDI device "SoftNorns keys") and crow windows, from the ARC,
+  KEYS and CROW buttons (`vpanes.cc`). Real crow hardware is not supported; the Mac's second arc
+  is not ported.
+
+- Black look by default (the Mac's dark flat style, `skin_theme.h`), dark title bars; right-click beside
+  the controls for aluminium. The choice is kept in `.skin` in the norns home. The black look on Windows
+  has keycap buttons, larger knobs, E2/E3 and K2/K3 centred, and the name under the screen. Arc knobs turn
+  by dragging up and down.
+
 ## 4. Plugin and packaging
 - VST3 instrument and effect, with a panel of 16 knobs that send MIDI CC.
 - `Start Verdandi.exe` launcher; `make-package.sh` makes a self-contained zip.
@@ -55,4 +64,3 @@ These are third-party downloads that live beside the repository:
 ## Not yet verified or done
 - `make-package.sh` has not been run since the add-ons and last fixes, and does not yet include
   `../deps-win/audiowaveform`.
-- The screen refresh fix has not been confirmed in use.

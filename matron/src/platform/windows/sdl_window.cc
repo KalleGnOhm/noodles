@@ -1,8 +1,8 @@
 /*
  * The norns window on Windows: the device drawn by the macOS port's device_skin.c, with
  * keys, knobs, mouse wheel and computer keyboard. Implements the part of
- * platform/macos/sdl_bridge.h that the screen and the scripting layer use. The virtual
- * arc, keyboard and crow windows and the menu bar are not ported yet. GRID opens the virtual
+ * platform/macos/sdl_bridge.h that the screen and the scripting layer use. The arc,
+ * keyboard and crow windows are in vpanes.cc; the menu bar is not ported. GRID opens the virtual
  * grid, as on the Mac: click keys, drag across them, right-click (or ctrl-click) latches.
  */
 #include <SDL2/SDL_syswm.h>
@@ -21,7 +21,10 @@
 #include "jack_client.h"
 #include "sdl_bridge.h"
 #include "vgrid_skin.h"
+#include "skin_theme.h"
+#include <dwmapi.h>
 #include "vgrid_win.h"
+#include "vpanes.h"
 #include "window_keys.h"
 
 static SDL_Window *the_window;
@@ -254,7 +257,8 @@ static void grid_redraw(void) {
     cairo_arc(cr, bx + 5 * k, by + bh - 5 * k, 5 * k, 3.14159265358979 / 2, 3.14159265358979);
     cairo_arc(cr, bx + 5 * k, by + 5 * k, 5 * k, 3.14159265358979, 1.5 * 3.14159265358979);
     cairo_close_path(cr);
-    cairo_set_source_rgb(cr, 0.19, 0.20, 0.21);
+    if (skin_style() == SKIN_STYLE_FLAT) flat_rgb(cr, FLAT_FACE, 1);
+    else cairo_set_source_rgb(cr, 0.19, 0.20, 0.21);
     cairo_fill(cr);
     cairo_select_font_face(cr, "Segoe UI", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
     cairo_set_font_size(cr, 12 * k);
@@ -518,6 +522,43 @@ static void fader_to(int y) {
     run_lua(line);
 }
 
+// the title bar follows the style, on every window of this thread
+static BOOL CALLBACK title_bar(HWND hwnd, LPARAM) {
+    BOOL dark = skin_style() == SKIN_STYLE_FLAT;
+    DwmSetWindowAttribute(hwnd, 20 /* immersive dark mode */, &dark, sizeof(dark));
+    SetWindowPos(hwnd, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    return TRUE;
+}
+
+static void title_bars(void) {
+    EnumThreadWindows(GetCurrentThreadId(), title_bar, 0);
+}
+
+// right-click beside the controls: black or the aluminium of the hardware
+static void look_menu(void) {
+    SDL_SysWMinfo info;
+    SDL_VERSION(&info.version);
+    if (!SDL_GetWindowWMInfo(the_window, &info)) return;
+    HWND hwnd = info.info.win.window;
+    const bool black = skin_style() == SKIN_STYLE_FLAT;
+    HMENU menu = CreatePopupMenu();
+    AppendMenuA(menu, MF_STRING | (black ? MF_CHECKED : 0), 1, "Black");
+    AppendMenuA(menu, MF_STRING | (black ? 0 : MF_CHECKED), 2, "Aluminium");
+    POINT at;
+    GetCursorPos(&at);
+    SetForegroundWindow(hwnd);
+    int picked = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, at.x, at.y, 0, hwnd, NULL);
+    DestroyMenu(menu);
+    if (!picked) return;
+    skin_set_style(picked == 1 ? SKIN_STYLE_FLAT : SKIN_STYLE_DEVICE);
+    int style = skin_style();
+    grid_setting(".skin", &style, true);
+    title_bars();
+    redraw();
+    grid_redraw();
+    vpanes_redraw();
+}
+
 static void button_down(int x, int y, int clicks) {
     int c = skin_hit(&geom, x, y);
     if (c == SKIN_FADER) {
@@ -537,6 +578,12 @@ static void button_down(int x, int y, int clicks) {
     } else if (c == SKIN_GRID) {
         if (grid_window) close_grid();
         else open_grid();
+        title_bars();
+        redraw();
+    } else if (c == SKIN_ARC || c == SKIN_KEYS || c == SKIN_CROW) {
+        vpanes_toggle(c, the_window, geom.s > 0 ? geom.s : 1);
+        vpanes_lit(&skin);
+        title_bars();
         redraw();
     } else if (c == SKIN_MIC) {
         post_window_button(6); // lua/core/menu.lua: live input on or off
@@ -603,6 +650,10 @@ void sdl_bridge_init(void) {
     // no typing keyboard yet, so the computer keys always drive K1-3 / E1-3
     keys.norns_mode = 1;
     skin.input = SKIN_INPUT_OFF;
+    // black unless aluminium was picked
+    int style = SKIN_STYLE_FLAT;
+    grid_setting(".skin", &style, false);
+    skin_set_style(style);
     SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
@@ -611,6 +662,7 @@ void sdl_bridge_init(void) {
     grid_event = create_event + 3;
     frame_event = create_event + 1;
     show_event = create_event + 2;
+    vpanes_init();
 }
 
 // the window thread; returns when the window is closed
@@ -618,6 +670,15 @@ void sdl_bridge_run(void) {
     SDL_Event ev;
     while (SDL_WaitEvent(&ev)) {
         if (grid_handle(ev)) continue;
+        if (vpanes_handle(ev)) {
+            skin_state_t was = skin;
+            vpanes_lit(&skin);
+            // closed by its own window: the button goes dark
+            if (was.arc_open != skin.arc_open || was.keys_open != skin.keys_open || was.crow_open != skin.crow_open) {
+                redraw();
+            }
+            continue;
+        }
         // with the grid open, closing the norns window is not yet SDL_QUIT
         if (ev.type == SDL_WINDOWEVENT && ev.window.event == SDL_WINDOWEVENT_CLOSE) return;
         if (ev.type == create_event) {
@@ -630,6 +691,7 @@ void sdl_bridge_run(void) {
             create_done = true;
             pthread_cond_signal(&done_cond);
             pthread_mutex_unlock(&lock);
+            title_bars();
             redraw();
         } else if (ev.type == frame_event) {
             redraw(true);
@@ -644,7 +706,9 @@ void sdl_bridge_run(void) {
         } else if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_LEFT) {
             button_down(ev.button.x, ev.button.y, ev.button.clicks);
         } else if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_RIGHT) {
-            if (skin_hit(&geom, ev.button.x, ev.button.y) == SKIN_MIC) input_menu();
+            int c = skin_hit(&geom, ev.button.x, ev.button.y);
+            if (c == SKIN_MIC) input_menu();
+            else if (c == SKIN_NONE) look_menu();
         } else if (ev.type == SDL_MOUSEBUTTONUP && ev.button.button == SDL_BUTTON_LEFT) {
             button_up();
         } else if (ev.type == SDL_MOUSEMOTION && drag_fader) {
