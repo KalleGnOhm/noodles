@@ -1,33 +1,54 @@
 /*
  * "Start SoftNorns.exe": double-click instead of typing the run.ps1 command. it lives in the
- * folder that holds the repository (verdandi\). the soundcard and sample rate are in
- * softnorns-device.txt beside it, which choose-device.ps1 writes: on the first start, and when a
- * key is pressed in the first seconds of a later one. arguments go on to run.ps1 and replace
- * that. closing this window stops everything that was started.
+ * folder that holds the repository (verdandi\). it has no window of its own: what run.ps1 says
+ * goes to norns-home\launcher.log. the soundcard, sample rate and buffer size are in
+ * softnorns-device.txt beside it, written by choose-device.ps1 on the first start and by the
+ * SETUP menu in SoftNorns, which asks for a restart with softnorns-device.txt.restart.
+ * arguments go on to run.ps1 and replace that. closing SoftNorns stops everything.
  */
 #include <windows.h>
 #include <conio.h>
 #include <stdio.h>
 #include <wchar.h>
 
+#include "vst3/remote_protocol.h"
+
+// where this program is, so that the plugin can start it
+static void remember(void) {
+    char path[MAX_PATH];
+    DWORD n = GetModuleFileNameA(NULL, path, MAX_PATH);
+    CreateMutexA(NULL, FALSE, SN_LAUNCHER_NAME);
+    if (n > 0 && n < MAX_PATH) RegSetKeyValueA(HKEY_CURRENT_USER, SN_REG_KEY, SN_REG_VALUE, REG_SZ, path, n + 1);
+}
+
 static int fail(const wchar_t *what) {
-    wprintf(L"\n%ls\npress Enter to close.\n", what);
-    getwchar();
+    MessageBoxW(NULL, what, L"SoftNorns", MB_OK | MB_ICONWARNING);
     return 1;
 }
 
-// run a command in this console and wait for it
-static DWORD run(wchar_t *cmd, const wchar_t *dir) {
+// run a command and wait for it: in a console window of its own (to ask something), or with
+// none and what it prints in `log`
+static DWORD run(wchar_t *cmd, const wchar_t *dir, const wchar_t *log) {
+    SECURITY_ATTRIBUTES sa = {sizeof(sa), NULL, TRUE};
     STARTUPINFOW si = {sizeof(si)};
-    PROCESS_INFORMATION pi;
-    if (!CreateProcessW(NULL, cmd, NULL, NULL, TRUE, 0, NULL, dir, &si, &pi)) {
-        return 1;
+    HANDLE out = INVALID_HANDLE_VALUE;
+    if (log) {
+        out = CreateFileW(log, GENERIC_WRITE, FILE_SHARE_READ, &sa, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (out != INVALID_HANDLE_VALUE) {
+            si.dwFlags = STARTF_USESTDHANDLES;
+            si.hStdOutput = si.hStdError = out;
+        }
     }
-    WaitForSingleObject(pi.hProcess, INFINITE);
+    PROCESS_INFORMATION pi;
     DWORD code = 1;
-    GetExitCodeProcess(pi.hProcess, &code);
-    CloseHandle(pi.hProcess);
-    CloseHandle(pi.hThread);
+    if (CreateProcessW(NULL, cmd, NULL, NULL, log != NULL, log ? CREATE_NO_WINDOW : CREATE_NEW_CONSOLE, NULL, dir, &si,
+                       &pi)) {
+        WaitForSingleObject(pi.hProcess, INFINITE);
+        GetExitCodeProcess(pi.hProcess, &code);
+        CloseHandle(pi.hProcess);
+        CloseHandle(pi.hThread);
+    }
+    if (out != INVALID_HANDLE_VALUE) CloseHandle(out);
     return code;
 }
 
@@ -39,33 +60,18 @@ static void next_line(FILE *f, wchar_t *line, int size) {
     line[wcscspn(line, L"\r\n\"")] = 0;
 }
 
-// whether a key is pressed within `ms`, in a real console
-static int key_within(int ms) {
-    DWORD mode;
-    if (!GetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), &mode)) {
-        return 0;
-    }
-    for (; ms > 0; ms -= 50) {
-        if (_kbhit()) {
-            while (_kbhit()) {
-                _getwch();
-            }
-            return 1;
-        }
-        Sleep(50);
-    }
-    return 0;
+// ask for the soundcard in a console window
+static int choose_device(const wchar_t *dir, const wchar_t *path) {
+    wchar_t pick[4096];
+    swprintf(pick, 4096,
+             L"powershell.exe -NoProfile -ExecutionPolicy Bypass -File "
+             L"\"%ls\\verdandi\\windows\\choose-device.ps1\" -File \"%ls\"",
+             dir, path);
+    return run(pick, dir, NULL) == 0;
 }
 
-int wmain(int argc, wchar_t **argv) {
-    setvbuf(stdout, NULL, _IONBF, 0);
-    wchar_t dir[MAX_PATH], script[MAX_PATH + 64], cmd[4096], device[256] = L"";
-    GetModuleFileNameW(NULL, dir, MAX_PATH);
-    *wcsrchr(dir, L'\\') = 0;
-    swprintf(script, MAX_PATH + 64, L"%ls\\verdandi\\windows\\run.ps1", dir);
-    if (GetFileAttributesW(script) == INVALID_FILE_ATTRIBUTES) {
-        return fail(L"cannot find verdandi\\windows\\run.ps1 beside this program.");
-    }
+// the run.ps1 command with what the settings file says
+static void command(wchar_t *cmd, const wchar_t *script, const wchar_t *path, int argc, wchar_t **argv) {
     int n = swprintf(cmd, 4096, L"powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"%ls\"", script);
     if (argc > 1) {
         for (int i = 1; i < argc && n > 0; i++) {
@@ -73,71 +79,72 @@ int wmain(int argc, wchar_t **argv) {
             int m = swprintf(cmd + n, 4096 - n, L" %ls%ls%ls", q, argv[i], q);
             n = m < 0 ? -1 : n + m;
         }
-    } else {
-        wchar_t path[MAX_PATH + 64], rate[32] = L"", extra[32] = L"";
-        int buffer = 256, output_only = 0;
-        swprintf(path, MAX_PATH + 64, L"%ls\\softnorns-device.txt", dir);
-        int choose = GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES;
-        for (int again = 0; again < 2; again++) {
-            if (choose) {
-                wchar_t pick[4096];
-                swprintf(pick, 4096,
-                         L"powershell.exe -NoProfile -ExecutionPolicy Bypass -File "
-                         L"\"%ls\\verdandi\\windows\\choose-device.ps1\" -File \"%ls\"",
-                         dir, path);
-                if (run(pick, dir)) {
-                    return fail(L"no soundcard was chosen.");
-                }
-            }
-            device[0] = rate[0] = 0;
-            buffer = 256;
-            output_only = 0;
-            FILE *f = _wfopen(path, L"r, ccs=UTF-8");
-            if (f) {
-                next_line(f, device, 256);
-                next_line(f, rate, 32);
-                // then, in any order and each only if wanted: "buffer N", "output-only"
-                for (int i = 0; i < 2; i++) {
-                    next_line(f, extra, 32);
-                    if (!wcsncmp(extra, L"buffer ", 7) && _wtoi(extra + 7) > 0) {
-                        buffer = _wtoi(extra + 7);
-                    } else if (!wcscmp(extra, L"output-only")) {
-                        output_only = 1;
-                    }
-                }
-                fclose(f);
-            }
-            if (choose) {
-                break;
-            }
-            wprintf(L"soundcard: %ls, %ls Hz, buffer %d\npress any key within 3 seconds to change it ...\n",
-                    device[0] ? device : L"the system's default", rate[0] ? rate : L"44100", buffer);
-            choose = key_within(3000);
-            if (!choose) {
-                break;
+        return;
+    }
+    wchar_t device[256] = L"", rate[32] = L"", extra[32] = L"";
+    int buffer = 256, output_only = 0;
+    FILE *f = _wfopen(path, L"r, ccs=UTF-8");
+    if (f) {
+        next_line(f, device, 256);
+        next_line(f, rate, 32);
+        // then, in any order and each only if wanted: "buffer N", "output-only"
+        for (int i = 0; i < 2; i++) {
+            next_line(f, extra, 32);
+            if (!wcsncmp(extra, L"buffer ", 7) && _wtoi(extra + 7) > 0) {
+                buffer = _wtoi(extra + 7);
+            } else if (!wcscmp(extra, L"output-only")) {
+                output_only = 1;
             }
         }
-        if (device[0]) {
-            n += swprintf(cmd + n, 4096 - n, L" -Device \"%ls\"", device);
-        }
-        if (_wtoi(rate)) {
-            n += swprintf(cmd + n, 4096 - n, L" -Rate %d", _wtoi(rate));
-        }
-        n += swprintf(cmd + n, 4096 - n, L" -Period %d", buffer);
-        if (output_only) {
-            n += swprintf(cmd + n, 4096 - n, L" -OutputOnly");
-        }
+        fclose(f);
+    }
+    if (device[0]) n += swprintf(cmd + n, 4096 - n, L" -Device \"%ls\"", device);
+    if (_wtoi(rate)) n += swprintf(cmd + n, 4096 - n, L" -Rate %d", _wtoi(rate));
+    n += swprintf(cmd + n, 4096 - n, L" -Period %d", buffer);
+    if (output_only) swprintf(cmd + n, 4096 - n, L" -OutputOnly");
+}
+
+int wmain(int argc, wchar_t **argv) {
+    HANDLE first = CreateMutexA(NULL, FALSE, SN_LAUNCHER_NAME);
+    if (first && GetLastError() == ERROR_ALREADY_EXISTS) return fail(L"SoftNorns is already running.");
+    remember();
+    wchar_t dir[MAX_PATH], script[MAX_PATH + 64], path[MAX_PATH + 64], flag[MAX_PATH + 80], log[MAX_PATH + 64];
+    wchar_t cmd[4096];
+    GetModuleFileNameW(NULL, dir, MAX_PATH);
+    *wcsrchr(dir, L'\\') = 0;
+    swprintf(script, MAX_PATH + 64, L"%ls\\verdandi\\windows\\run.ps1", dir);
+    if (GetFileAttributesW(script) == INVALID_FILE_ATTRIBUTES) {
+        return fail(L"Cannot find verdandi\\windows\\run.ps1 beside this program.");
+    }
+    swprintf(path, MAX_PATH + 64, L"%ls\\softnorns-device.txt", dir);
+    swprintf(flag, MAX_PATH + 80, L"%ls.restart", path);
+    swprintf(log, MAX_PATH + 64, L"%ls\\norns-home", dir);
+    CreateDirectoryW(log, NULL);
+    wcscat(log, L"\\launcher.log");
+    SetEnvironmentVariableW(L"SOFTNORNS_SETTINGS", path);
+    if (argc <= 1 && GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES && !choose_device(dir, path)) {
+        return fail(L"No soundcard was chosen.");
     }
 
-    // everything started below ends when this program does, also by closing the window
+    // everything started below ends when this program does
     HANDLE job = CreateJobObjectW(NULL, NULL);
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limit = {0};
     limit.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
     SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limit, sizeof(limit));
     AssignProcessToJobObject(job, GetCurrentProcess());
 
-    SetConsoleTitleW(L"SoftNorns");
-    wprintf(L"starting SoftNorns%ls%ls ...\nto stop, close the norns window or this one.\n\n",
-            device[0] ? L" on " : L"", device);
-    return run(cmd, dir) ? fail(L"SoftNorns did not run, see the message above.") : 0;
+    for (;;) {
+        DeleteFileW(flag);
+        command(cmd, script, path, argc, argv);
+        DWORD code = run(cmd, dir, log);
+        if (GetFileAttributesW(flag) != INVALID_FILE_ATTRIBUTES) continue; // SETUP chose something
+        if (!code) return 0;
+        wchar_t text[MAX_PATH + 256];
+        swprintf(text, MAX_PATH + 256,
+                 L"SoftNorns did not start (see %ls).\n\nChoose the soundcard again and retry?", log);
+        if (argc > 1 || MessageBoxW(NULL, text, L"SoftNorns", MB_YESNO | MB_ICONWARNING) != IDYES ||
+            !choose_device(dir, path)) {
+            return 1;
+        }
+    }
 }

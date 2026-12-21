@@ -1,0 +1,58 @@
+#include <winsock2.h>
+#include <windows.h>
+
+#include <stdio.h>
+#include <string.h>
+
+#include "../../../../windows/vst3/remote_protocol.h"
+#include "remote_win.h"
+
+static sn_screen_t *screen;
+static void (*on_control)(int kind, int n, int value);
+
+static DWORD WINAPI listen_thread(LPVOID arg) {
+    SOCKET s = (SOCKET)arg;
+    for (;;) {
+        sn_control_t c;
+        int got = recv(s, (char *)&c, sizeof(c), 0);
+        if (got == (int)sizeof(c) && c.kind >= SN_KEY && c.kind <= SN_RESET) {
+            if ((c.kind == SN_KEY || c.kind == SN_ENC) && (c.n < 1 || c.n > 3)) continue;
+            on_control(c.kind, c.n, c.value);
+        }
+    }
+    return 0;
+}
+
+void remote_init(void (*control)(int kind, int n, int value)) {
+    on_control = control;
+    CreateMutexA(NULL, FALSE, SN_RUNNING_NAME); // until this process ends
+    HANDLE map = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, sizeof(sn_screen_t), SN_SCREEN_NAME);
+    if (map) screen = (sn_screen_t *)MapViewOfFile(map, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(sn_screen_t));
+
+    WSADATA wsa;
+    WSAStartup(MAKEWORD(2, 2), &wsa);
+    SOCKET s = socket(AF_INET, SOCK_DGRAM, 0);
+    struct sockaddr_in addr = {0};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(SN_REMOTE_PORT);
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (s == INVALID_SOCKET || bind(s, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
+        fprintf(stderr, "remote: the plugin's knobs cannot reach norns (port %d in use)\n", SN_REMOTE_PORT);
+        return;
+    }
+    CloseHandle(CreateThread(NULL, 0, listen_thread, (LPVOID)s, 0, NULL));
+}
+
+void remote_state(const void *state, int size, int style) {
+    if (!screen || size > (int)sizeof(screen->state)) return;
+    if (screen->style == style && !memcmp(screen->state, state, size)) return;
+    screen->style = style;
+    memcpy(screen->state, state, size);
+    screen->frame++;
+}
+
+void remote_frame(const unsigned char *data, int stride) {
+    if (!screen) return;
+    for (int y = 0; y < 64; y++) memcpy(screen->pixels[y], data + y * stride, sizeof(screen->pixels[y]));
+    screen->frame++;
+}

@@ -27,6 +27,13 @@ static const double fader_x = 913, fader_top = 196, fader_bottom = 486;
 static const double fader_cap_w = 34, fader_cap_h = 18;
 static const double mute_x = 886, mute_y = 520, mute_w = 54, mute_h = 34;
 static const double bezel_pad = 14;
+static const double setup_x = 886, setup_y = 70; // as wide as MUTE, as high as the top row
+// SoftNorns' own button: the plugin's window is built without it
+#if defined(_WIN32) && !defined(SKIN_NO_SETUP)
+#define SETUP 1
+#else
+#define SETUP 0
+#endif
 
 // SoftNorns on Windows: the black look has keyboard keycaps and larger knobs
 #ifdef _WIN32
@@ -165,6 +172,11 @@ int skin_hit(const skin_geom_t *g, double x, double y) {
     if (p.x >= mute_x - 3 && p.x <= mute_x + mute_w + 3 && p.y >= mute_y - 3 && p.y <= mute_y + mute_h + 3) {
         return SKIN_MUTE;
     }
+#if SETUP
+    if (FLAT && p.x >= setup_x - 3 && p.x <= setup_x + mute_w + 3 && p.y >= setup_y - 3 && p.y <= setup_y + 43) {
+        return SKIN_SETUP;
+    }
+#endif
     return SKIN_NONE;
 }
 
@@ -1000,6 +1012,18 @@ void skin_draw_controls(cairo_t *cr, const skin_geom_t *g, const skin_state_t *s
         }
     }
     draw_fader(cr, st);
+    if (SETUP && CAPS && FLAT) {
+        int down = st->button_down == SKIN_SETUP;
+        keycap(cr, setup_x, setup_y, mute_w, button_h, 7, down, st->hover == SKIN_SETUP);
+        cairo_select_font_face(cr, "Helvetica Neue", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
+        cairo_set_font_size(cr, 10);
+        cairo_text_extents_t te;
+        cairo_text_extents(cr, "SETUP", &te);
+        cairo_move_to(cr, setup_x + (mute_w - te.width) / 2 - te.x_bearing,
+                      setup_y + button_h / 2 - (down ? 0 : 2.5) - te.height / 2 - te.y_bearing);
+        flat_rgb(cr, FLAT_SOFT, 1);
+        cairo_show_text(cr, "SETUP");
+    }
     cairo_restore(cr);
 }
 

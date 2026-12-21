@@ -9,21 +9,16 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <objidl.h>
+#include <winsock2.h>
 #include <windows.h>
 #include <windowsx.h>
-
-namespace Gdiplus {
-using std::max;
-using std::min;
-} // namespace Gdiplus
-#include <gdiplus.h>
 
 #include "public.sdk/source/common/pluginview.h"
 #include "public.sdk/source/vst/vsteditcontroller.h"
 #include "pluginterfaces/gui/iplugviewcontentscalesupport.h"
 
 #include "bridge_protocol.h"
+#include "remote_view.h"
 
 class KnobView : public Steinberg::CPluginView, public Steinberg::IPlugViewContentScaleSupport {
   public:
@@ -44,9 +39,8 @@ class KnobView : public Steinberg::CPluginView, public Steinberg::IPlugViewConte
     }
 
     void attachedToParent() override {
-        Gdiplus::GdiplusStartupInput input;
-        Gdiplus::GdiplusStartup(&gdiplus_, &input, NULL);
         WNDCLASSA wc = {};
+        wc.style = CS_DBLCLKS;
         wc.lpfnWndProc = &KnobView::proc;
         wc.hInstance = module();
         wc.hCursor = LoadCursor(NULL, IDC_ARROW);
@@ -55,7 +49,8 @@ class KnobView : public Steinberg::CPluginView, public Steinberg::IPlugViewConte
         window_ = CreateWindowExA(0, kClass, "", WS_CHILD | WS_VISIBLE, 0, 0, rect.getWidth(), rect.getHeight(),
                                   (HWND)systemWindow, NULL, wc.hInstance, this);
         if (window_) {
-            SetTimer(window_, 1, 40, NULL); // follows automation
+            SetTimer(window_, 1, 40, NULL); // follows automation and the norns screen
+            RemoteView::launch();
         }
     }
 
@@ -84,7 +79,9 @@ class KnobView : public Steinberg::CPluginView, public Steinberg::IPlugViewConte
 
   private:
     static constexpr const char *kClass = "VerdandiKnobView";
-    static constexpr int kKnobs = 16, kWidth = 680, kHeight = 232, kRadius = 24;
+    static constexpr int kKnobs = RemoteView::kKnobs, kRadius = RemoteView::kRadius;
+    // the picture is laid out at the norns window's size and shown at this much of it
+    static constexpr float kShown = 0.78f;
 
     static HINSTANCE module() {
         HMODULE m = NULL;
@@ -95,26 +92,39 @@ class KnobView : public Steinberg::CPluginView, public Steinberg::IPlugViewConte
 
     void resize(float scale) {
         scale_ = scale;
-        rect = Steinberg::ViewRect(0, 0, (Steinberg::int32)(kWidth * scale), (Steinberg::int32)(kHeight * scale));
+        rect = Steinberg::ViewRect(0, 0, (Steinberg::int32)(RemoteView::kWidth * kShown * scale),
+                                   (Steinberg::int32)(remote_.height() * kShown * scale));
+        remote_.scale(kShown * scale);
     }
 
     void close() {
         if (window_) {
             letGo();
+            remote_.release();
             DestroyWindow(window_);
             window_ = NULL;
             UnregisterClassA(kClass, module()); // fails while another view is open, as it should
-            Gdiplus::GdiplusShutdown(gdiplus_);
         }
     }
 
-    // unscaled coordinates of knob k's centre
-    static float knobX(int k) { return 46.f + (k % 8) * 84.f; }
-    static float knobY(int k) { return 86.f + (k / 8) * 96.f; }
+    // show or hide the knobs: the host is asked for the other height
+    void toggle() {
+        remote_.open = !remote_.open;
+        Steinberg::ViewRect was = rect;
+        resize(scale_);
+        if (plugFrame && plugFrame->resizeView(this, &rect) != Steinberg::kResultTrue) {
+            remote_.open = !remote_.open; // the host keeps its size
+            rect = was;
+            return;
+        }
+        SetWindowPos(window_, NULL, 0, 0, rect.getWidth(), rect.getHeight(), SWP_NOMOVE | SWP_NOZORDER);
+        InvalidateRect(window_, NULL, FALSE);
+    }
 
     int knobAt(float x, float y) const {
+        if (!remote_.open) return -1;
         for (int k = 0; k < kKnobs; k++) {
-            float dx = x - knobX(k), dy = y - knobY(k);
+            float dx = x - RemoteView::knobX(k), dy = y - RemoteView::knobY(k);
             if (dx * dx + dy * dy <= (kRadius + 6.f) * (kRadius + 6.f)) {
                 return k;
             }
@@ -130,9 +140,9 @@ class KnobView : public Steinberg::CPluginView, public Steinberg::IPlugViewConte
         InvalidateRect(window_, NULL, FALSE);
     }
 
-    // a knob moves in the 128 steps of a CC
+    // a knob moves in the 16384 steps of a high resolution CC
     void turn(int k, double v) {
-        v = std::floor((v < 0 ? 0 : v > 1 ? 1 : v) * 127 + 0.5) / 127;
+        v = std::floor((v < 0 ? 0 : v > 1 ? 1 : v) * 16383 + 0.5) / 16383;
         if (v != value(k)) {
             set(first_ + k, v);
         }
@@ -146,8 +156,6 @@ class KnobView : public Steinberg::CPluginView, public Steinberg::IPlugViewConte
             ReleaseCapture();
         }
     }
-
-    bool onBuffer(float x, float y) const { return x >= kWidth - 210 && y <= 34; }
 
     void stepBuffer(int by) {
         int i = (int)lrint(controller_->getParamNormalized(buffer_) * (NB_N_MARGINS - 1));
@@ -166,70 +174,30 @@ class KnobView : public Steinberg::CPluginView, public Steinberg::IPlugViewConte
     }
 
     void paint(HDC dc) {
-        using namespace Gdiplus;
-        Bitmap back(rect.getWidth(), rect.getHeight(), PixelFormat32bppPARGB);
-        Graphics g(&back);
-        g.SetSmoothingMode(SmoothingModeAntiAlias);
-        g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
-        g.ScaleTransform(scale_, scale_);
-
-        LinearGradientBrush metal(PointF(0, 0), PointF(0, (REAL)kHeight), Color(255, 214, 217, 220),
-                                  Color(255, 188, 192, 196));
-        g.FillRectangle(&metal, 0, 0, kWidth, kHeight);
-
-        FontFamily family(L"Segoe UI");
-        Font title(&family, 15, FontStyleBold, UnitPixel), small(&family, 12, FontStyleRegular, UnitPixel);
-        SolidBrush ink(Color(255, 40, 42, 45)), screen(Color(255, 12, 12, 12)), white(Color(255, 235, 235, 235));
-        StringFormat centre;
-        centre.SetAlignment(StringAlignmentCenter);
-        centre.SetLineAlignment(StringAlignmentCenter);
-
-        g.DrawString(L"SOFTNORNS", -1, &title, PointF(16, 8), &ink);
-
+        const int w = rect.getWidth(), h = rect.getHeight();
+        cairo_surface_t *back = cairo_image_surface_create(CAIRO_FORMAT_RGB24, w, h);
+        cairo_t *cr = cairo_create(back);
         const unsigned margins[NB_N_MARGINS] = NB_MARGINS;
         int i = (int)lrint(controller_->getParamNormalized(buffer_) * (NB_N_MARGINS - 1));
-        wchar_t text[64];
-        swprintf(text, 64, L"SAFETY BUFFER  %u", margins[i < 0 ? 0 : i >= NB_N_MARGINS ? NB_N_MARGINS - 1 : i]);
-        RectF box((REAL)kWidth - 196, 6, 180, 22);
-        g.FillRectangle(&screen, box);
-        g.DrawString(text, -1, &small, box, &centre, &white);
-
-        for (int k = 0; k < kKnobs; k++) {
-            float x = knobX(k), y = knobY(k), r = (float)kRadius;
-            double v = value(k);
-
-            swprintf(text, 64, L"CC %d", k + 1);
-            g.DrawString(text, -1, &small, RectF(x - 40, y - r - 22, 80, 16), &centre, &ink);
-
-            // the scale around the knob, lit up to the value: 270 degrees from bottom left
-            Pen track(Color(255, 150, 154, 158), 3), lit(Color(255, 40, 42, 45), 3);
-            RectF ring(x - r - 4, y - r - 4, 2 * r + 8, 2 * r + 8);
-            g.DrawArc(&track, ring, 135, 270);
-            if (v > 0) {
-                g.DrawArc(&lit, ring, 135, (REAL)(270 * v));
-            }
-
-            LinearGradientBrush cap(PointF(x, y - r), PointF(x, y + r), Color(255, 70, 72, 76),
-                                    Color(255, 14, 15, 17));
-            g.FillEllipse(&cap, x - r + 2, y - r + 2, 2 * r - 4, 2 * r - 4);
-            double a = (135 + 270 * v) * 3.14159265358979 / 180;
-            Pen mark(Color(255, 245, 245, 245), 3);
-            mark.SetStartCap(LineCapRound);
-            mark.SetEndCap(LineCapRound);
-            g.DrawLine(&mark, (REAL)(x + cos(a) * r * 0.35), (REAL)(y + sin(a) * r * 0.35),
-                       (REAL)(x + cos(a) * r * 0.72), (REAL)(y + sin(a) * r * 0.72));
-
-            swprintf(text, 64, L"%d", (int)lrint(v * 127));
-            g.DrawString(text, -1, &small, RectF(x - 40, y + r + 4, 80, 16), &centre, &ink);
-        }
-
-        Graphics out(dc);
-        out.DrawImage(&back, 0, 0, rect.getWidth(), rect.getHeight());
+        double knobs[kKnobs];
+        for (int k = 0; k < kKnobs; k++) knobs[k] = value(k);
+        remote_.paint(cr, knobs, margins[i < 0 ? 0 : i >= NB_N_MARGINS ? NB_N_MARGINS - 1 : i]);
+        cairo_destroy(cr);
+        cairo_surface_flush(back);
+        BITMAPINFO info = {};
+        info.bmiHeader.biSize = sizeof(info.bmiHeader);
+        info.bmiHeader.biWidth = w;
+        info.bmiHeader.biHeight = -h; // top down
+        info.bmiHeader.biPlanes = 1;
+        info.bmiHeader.biBitCount = 32;
+        StretchDIBits(dc, 0, 0, w, h, 0, 0, w, h, cairo_image_surface_get_data(back), &info, DIB_RGB_COLORS, SRCCOPY);
+        cairo_surface_destroy(back);
         drawn_ = sum();
     }
 
     LRESULT message(UINT msg, WPARAM wp, LPARAM lp) {
-        float x = GET_X_LPARAM(lp) / scale_, y = GET_Y_LPARAM(lp) / scale_;
+        const float px = (float)GET_X_LPARAM(lp), py = (float)GET_Y_LPARAM(lp), k_ = kShown * scale_;
+        const float x = px / k_, y = py / k_;
         switch (msg) {
         case WM_PAINT: {
             PAINTSTRUCT ps;
@@ -240,11 +208,21 @@ class KnobView : public Steinberg::CPluginView, public Steinberg::IPlugViewConte
         case WM_ERASEBKGND:
             return 1;
         case WM_TIMER:
-            if (sum() != drawn_) {
+            if (sum() != drawn_ || remote_.changed()) {
                 InvalidateRect(window_, NULL, FALSE);
             }
             return 0;
+        case WM_LBUTTONDBLCLK:
         case WM_LBUTTONDOWN: {
+            if (remote_.onArrow(px, py)) {
+                toggle();
+                return 0;
+            }
+            if (remote_.down(px, py, msg == WM_LBUTTONDBLCLK)) {
+                SetCapture(window_);
+                InvalidateRect(window_, NULL, FALSE);
+                return 0;
+            }
             int k = knobAt(x, y);
             if (k >= 0) {
                 letGo();
@@ -253,19 +231,23 @@ class KnobView : public Steinberg::CPluginView, public Steinberg::IPlugViewConte
                 at_ = value(k);
                 SetCapture(window_);
                 controller_->beginEdit(first_ + k);
-            } else if (onBuffer(x, y)) {
+            } else if (remote_.onBuffer(px, py)) {
                 stepBuffer(1);
             }
             return 0;
         }
         case WM_RBUTTONDOWN:
-            if (onBuffer(x, y)) {
+            if (remote_.onBuffer(px, py)) {
                 stepBuffer(-1);
             }
             return 0;
         case WM_MOUSEMOVE:
+            if (remote_.holding()) {
+                remote_.move(px, py);
+                InvalidateRect(window_, NULL, FALSE);
+            }
             if (dragging_ >= 0) {
-                at_ += (lastY_ - y) / ((wp & MK_SHIFT) ? 800.0 : 160.0);
+                at_ += (lastY_ - y) / ((wp & MK_SHIFT) ? 1600.0 : 160.0);
                 at_ = at_ < 0 ? 0 : at_ > 1 ? 1 : at_;
                 lastY_ = y;
                 turn(dragging_, at_);
@@ -273,18 +255,25 @@ class KnobView : public Steinberg::CPluginView, public Steinberg::IPlugViewConte
             return 0;
         case WM_LBUTTONUP:
         case WM_CAPTURECHANGED:
+            remote_.release();
+            if (msg == WM_LBUTTONUP && GetCapture() == window_) ReleaseCapture();
+            InvalidateRect(window_, NULL, FALSE);
             letGo();
             return 0;
         case WM_MOUSEWHEEL: {
             POINT p = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
             ScreenToClient(window_, &p);
-            int k = knobAt(p.x / scale_, p.y / scale_);
+            if (remote_.wheel((float)p.x, (float)p.y, GET_WHEEL_DELTA_WPARAM(wp) > 0 ? 1 : -1)) {
+                InvalidateRect(window_, NULL, FALSE);
+                return 0;
+            }
+            int k = knobAt(p.x / (kShown * scale_), p.y / (kShown * scale_));
             if (k < 0) {
                 break;
             }
             int notches = GET_WHEEL_DELTA_WPARAM(wp) > 0 ? 1 : -1;
             controller_->beginEdit(first_ + k);
-            turn(k, value(k) + notches * ((GET_KEYSTATE_WPARAM(wp) & MK_SHIFT) ? 1 : 4) / 127.0);
+            turn(k, value(k) + notches * ((GET_KEYSTATE_WPARAM(wp) & MK_SHIFT) ? 0.125 : 4) / 127.0);
             controller_->endEdit(first_ + k);
             return 0;
         }
@@ -306,8 +295,8 @@ class KnobView : public Steinberg::CPluginView, public Steinberg::IPlugViewConte
     Steinberg::Vst::EditController *controller_;
     const Steinberg::Vst::ParamID buffer_, first_;
     HWND window_ = NULL;
-    ULONG_PTR gdiplus_ = 0;
     float scale_ = 1.f, lastY_ = 0;
     double at_ = 0, drawn_ = -1;
     int dragging_ = -1;
+    RemoteView remote_;
 };

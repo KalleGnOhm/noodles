@@ -18,7 +18,12 @@
 extern "C" {
 #endif
 
+// Windows is wider on the right, so that both sides of the controls have the same margin
+#ifdef _WIN32
+#define SKIN_W 1018
+#else
 #define SKIN_W 960
+#endif
 #define SKIN_H 630
 #define SKIN_MARGIN 16
 
@@ -42,6 +47,7 @@ enum {
     SKIN_MANUAL = 17,
     SKIN_FADER = 18, // the OUT fader right of E3 (not on the device): norns' output level
     SKIN_MUTE = 19,  // under it: output off and back
+    SKIN_SETUP = 20, // above it, Windows only: soundcard, buffer size, sample rate
 };
 
 // the MIC button: what reaches norns' input. lit unless OFF

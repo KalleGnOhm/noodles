@@ -51,7 +51,7 @@ add_executable(Verdandi
   ${M}/hardware/screen/sdl.cc ${M}/hardware/input/sdl.cc
   ${MAC}/hardware_null.cc ${MAC}/device_skin.c ${MAC}/skin_theme.c ${MAC}/window_keys.c
   ${MAC}/vgrid_proto.c ${MAC}/vgrid_skin.c ${W}/vgrid_win.c
-  ${MAC}/varc_skin.c ${MAC}/vkeys_skin.c ${MAC}/vcrow_skin.c ${MAC}/vcrow_sim.c ${W}/vcrow_win.c ${W}/vpanes.cc
+  ${MAC}/varc_skin.c ${MAC}/vkeys_skin.c ${MAC}/vcrow_skin.c ${MAC}/vcrow_sim.c ${W}/vcrow_win.c ${W}/vpanes.cc ${W}/remote_win.c ${W}/settings_win.cc
   ${W}/main.cc ${W}/sdl_window.cc ${W}/sidecar_win.cc ${W}/stat_win.cc ${W}/devices_null.cc ${W}/glob.c ${W}/device_monitor_win.cc)
 # the Windows stand-in headers come first
 set_target_properties(Verdandi PROPERTIES OUTPUT_NAME SoftNorns)
@@ -92,7 +92,9 @@ if(EXISTS ${VST3_SDK}/public.sdk/source/vst/vstsinglecomponenteffect.cpp)
   set(P ${VST3_SDK}/public.sdk/source)
   set(B ${VST3_SDK}/base/source)
   set(I ${VST3_SDK}/pluginterfaces/base)
-  add_library(vst3 MODULE ${R}/windows/vst3/plugin.cpp
+  # the norns window is drawn with the same code as SoftNorns, cairo linked in
+  pkg_check_modules(CAIRO_STATIC REQUIRED cairo)
+  add_library(vst3 MODULE ${R}/windows/vst3/plugin.cpp ${MAC}/device_skin.c ${MAC}/skin_theme.c
     ${I}/coreiids.cpp ${I}/funknown.cpp ${I}/ustring.cpp ${I}/conststringtable.cpp
     ${B}/baseiids.cpp ${B}/fbuffer.cpp ${B}/fdebug.cpp ${B}/fobject.cpp ${B}/fstreamer.cpp ${B}/fstring.cpp
     ${B}/updatehandler.cpp ${VST3_SDK}/base/thread/source/flock.cpp
@@ -100,9 +102,11 @@ if(EXISTS ${VST3_SDK}/public.sdk/source/vst/vstsinglecomponenteffect.cpp)
     ${P}/vst/vstinitiids.cpp ${P}/vst/vstsinglecomponenteffect.cpp
     ${P}/vst/vstcomponentbase.cpp ${P}/vst/vstbus.cpp ${P}/vst/vstparameters.cpp
     ${P}/main/pluginfactory.cpp ${P}/main/moduleinit.cpp ${P}/main/dllmain.cpp)
-  target_include_directories(vst3 PRIVATE ${VST3_SDK} ${R}/windows/vst3 ${R}/macos/auv3)
+  target_include_directories(vst3 PRIVATE ${VST3_SDK} ${R}/windows/vst3 ${R}/macos/auv3 ${MAC} ${MAC}/include
+    ${W}/include ${CAIRO_STATIC_INCLUDE_DIRS})
   target_compile_definitions(vst3 PRIVATE RELEASE=1 NDEBUG _WIN32_WINNT=0x0A00)
-  target_link_libraries(vst3 PRIVATE ws2_32 ole32 winmm gdiplus)
+  target_link_libraries(vst3 PRIVATE ${CAIRO_STATIC_STATIC_LIBRARIES} iconv ws2_32 ole32 winmm shell32 advapi32)
+  target_compile_definitions(vst3 PRIVATE CAIRO_WIN32_STATIC_BUILD SKIN_NO_SETUP)
   # all of the runtime inside: the DAW has no MSYS2 on its path
   target_link_options(vst3 PRIVATE -static)
   set_target_properties(vst3 PROPERTIES PREFIX "" SUFFIX ".vst3" OUTPUT_NAME SoftNorns
@@ -112,5 +116,5 @@ endif()
 # the double-click launcher; it belongs in the folder above the repository
 add_executable(launcher ${R}/windows/launcher.c)
 target_compile_definitions(launcher PRIVATE _WIN32_WINNT=0x0A00)
-target_link_options(launcher PRIVATE -static -municode)
+target_link_options(launcher PRIVATE -static -municode -mwindows)
 set_target_properties(launcher PROPERTIES OUTPUT_NAME "Start SoftNorns")

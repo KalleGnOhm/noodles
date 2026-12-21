@@ -42,8 +42,9 @@ Close serialosc and other programs using the device first.
 ## Start by double-click
 `ninja -C build-windows launcher` builds `Start SoftNorns.exe`; copy it to the folder that holds
 this repository. On the first start it asks for the soundcard, sample rate and buffer size (`choose-device.ps1`)
-and saves them in `softnorns-device.txt` beside it; press a key in the first three seconds of a later
-start to choose again.
+and saves them in `softnorns-device.txt` beside it. Later they are changed with SETUP in the norns
+window, which restarts SoftNorns. The launcher has no window; what run.ps1 prints is in
+`norns-home\launcher.log`.
 
 ## VST3 plugin
 Two plugins in one file: **SoftNorns** (instrument) and **SoftNorns FX** (effect). Like the Mac's

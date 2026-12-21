@@ -19,6 +19,8 @@
 #include "event_types.h"
 #include "events.h"
 #include "jack_client.h"
+#include "remote_win.h"
+#include "settings_win.h"
 #include "sdl_bridge.h"
 #include "vgrid_skin.h"
 #include "skin_theme.h"
@@ -48,6 +50,11 @@ static bool frame_pending = false;
 // the clicks wait behind them and windows calls the window frozen
 static void redraw(bool oled_only = false) {
     if (!the_window) return;
+    if (!oled_only) { // the plugin's window shows the same
+        skin_state_t shared = skin;
+        shared.toast = NULL;
+        remote_state(&shared, sizeof(shared), skin_style());
+    }
     SDL_Surface *dst = SDL_GetWindowSurface(the_window);
     if (!dst) return;
     if (!canvas || geom.w != dst->w || geom.h != dst->h) {
@@ -96,6 +103,7 @@ void sdl_bridge_present(SDL_Window *, SDL_Surface *src) {
     SDL_ConvertPixels(src->w, src->h, src->format->format, src->pixels, src->pitch, SDL_PIXELFORMAT_RGB888,
                       cairo_image_surface_get_data(oled), cairo_image_surface_get_stride(oled));
     cairo_surface_mark_dirty(oled);
+    remote_frame(cairo_image_surface_get_data(oled), cairo_image_surface_get_stride(oled));
     bool queued = frame_pending; // it will draw this newer picture
     frame_pending = true;
     pthread_mutex_unlock(&lock);
@@ -445,6 +453,19 @@ static void post_enc(int n, int delta) {
     event_post(ev);
 }
 
+// K1-K3 and E1-E3 from the plugin's window (remote_win.c's thread)
+static void remote_control(int kind, int n, int value) {
+    if (kind == 1) { // SN_KEY
+        post_key(n, value != 0);
+        sdl_bridge_show_control(SDL_BRIDGE_SHOW_KEY, n, value != 0);
+    } else if (kind == 2) { // SN_ENC
+        post_enc(n, value);
+        sdl_bridge_show_control(SDL_BRIDGE_SHOW_ENC, n, value);
+    } else {
+        sdl_bridge_show_control(100 + kind, n, value); // REMOTE
+    }
+}
+
 static void post_window_button(int n) {
     union event_data *ev = event_data_new(EVENT_WINDOW_BUTTON);
     ev->key.n = n;
@@ -512,14 +533,18 @@ static void run_lua(const char *line) {
     event_post(ev);
 }
 
-static void fader_to(int y) {
-    skin.out_level = skin_fader_value(&geom, y);
+static void fader_set(double value) {
+    skin.out_level = value;
     skin.out_muted = 0;
     redraw();
     char line[64];
     // thousandths, so that no locale puts a comma in the number
     snprintf(line, sizeof(line), "_norns.output_fader(%d / 1000)", (int)(skin.out_level * 1000 + 0.5));
     run_lua(line);
+}
+
+static void fader_to(int y) {
+    fader_set(skin_fader_value(&geom, y));
 }
 
 // the title bar follows the style, on every window of this thread
@@ -534,6 +559,8 @@ static void title_bars(void) {
     EnumThreadWindows(GetCurrentThreadId(), title_bar, 0);
 }
 
+static void button_press(int c);
+
 // right-click beside the controls: black or the aluminium of the hardware
 static void look_menu(void) {
     SDL_SysWMinfo info;
@@ -544,12 +571,18 @@ static void look_menu(void) {
     HMENU menu = CreatePopupMenu();
     AppendMenuA(menu, MF_STRING | (black ? MF_CHECKED : 0), 1, "Black");
     AppendMenuA(menu, MF_STRING | (black ? 0 : MF_CHECKED), 2, "Aluminium");
+    AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
+    AppendMenuA(menu, MF_STRING, 3, "Soundcard setup...");
     POINT at;
     GetCursorPos(&at);
     SetForegroundWindow(hwnd);
     int picked = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, at.x, at.y, 0, hwnd, NULL);
     DestroyMenu(menu);
     if (!picked) return;
+    if (picked == 3) {
+        button_press(SKIN_SETUP);
+        return;
+    }
     skin_set_style(picked == 1 ? SKIN_STYLE_FLAT : SKIN_STYLE_DEVICE);
     int style = skin_style();
     grid_setting(".skin", &style, true);
@@ -568,6 +601,31 @@ static void button_down(int x, int y, int clicks) {
             drag_fader = true;
             SDL_CaptureMouse(SDL_TRUE);
             fader_to(y);
+        }
+    } else if (c >= SKIN_K1 && c <= SKIN_K3) {
+        held_key = c - SKIN_K1 + 1;
+        post_key(held_key, 1);
+    } else if (c >= SKIN_E1 && c <= SKIN_E3) {
+        drag_enc = c - SKIN_E1 + 1;
+        drag_acc = 0;
+        drag_x = x;
+        drag_y = y;
+        SDL_CaptureMouse(SDL_TRUE);
+    } else {
+        button_press(c);
+    }
+}
+
+// the buttons that act on a click, here and in the plugin's window
+static void button_press(int c) {
+    if (c == SKIN_SETUP) {
+        SDL_SysWMinfo info;
+        SDL_VERSION(&info.version);
+        if (SDL_GetWindowWMInfo(the_window, &info) && settings_menu(info.info.win.window)) {
+            SDL_Event quit; // the launcher starts SoftNorns again
+            SDL_zero(quit);
+            quit.type = SDL_QUIT;
+            SDL_PushEvent(&quit);
         }
     } else if (c == SKIN_MUTE) {
         run_lua("_norns.output_mute()");
@@ -589,15 +647,6 @@ static void button_down(int x, int y, int clicks) {
         post_window_button(6); // lua/core/menu.lua: live input on or off
     } else if (c == SKIN_MAIDEN) {
         ShellExecuteA(NULL, "open", "http://127.0.0.1:5000/maiden", NULL, NULL, SW_SHOWNORMAL);
-    } else if (c >= SKIN_K1 && c <= SKIN_K3) {
-        held_key = c - SKIN_K1 + 1;
-        post_key(held_key, 1);
-    } else if (c >= SKIN_E1 && c <= SKIN_E3) {
-        drag_enc = c - SKIN_E1 + 1;
-        drag_acc = 0;
-        drag_x = x;
-        drag_y = y;
-        SDL_CaptureMouse(SDL_TRUE);
     }
 }
 
@@ -625,7 +674,25 @@ static void handle_key(const SDL_KeyboardEvent *k) {
     }
 }
 
+// kinds above this are the plugin's clicks (SN_*), brought to the window thread
+static const int REMOTE = 100;
+
 static void handle_show(int kind, int n, int value) {
+    if (kind == REMOTE + 3) { // SN_CLICK
+        if ((n >= SKIN_PAGE1 && n <= SKIN_MANUAL) || n == SKIN_MUTE) button_press(n);
+        return;
+    } else if (kind == REMOTE + 4) { // SN_FADER
+        fader_set(value < 0 ? 0 : value > 1000 ? 1 : value / 1000.0);
+        return;
+    } else if (kind == REMOTE + 5) { // SN_STEP
+        char line[48];
+        snprintf(line, sizeof(line), "_norns.output_step(%d)", value);
+        run_lua(line);
+        return;
+    } else if (kind == REMOTE + 6) { // SN_RESET
+        run_lua("_norns.output_reset()");
+        return;
+    }
     if (kind == SDL_BRIDGE_SHOW_PAGE) {
         skin.page = n;
     } else if (kind == SDL_BRIDGE_SHOW_OUT) {
@@ -663,6 +730,7 @@ void sdl_bridge_init(void) {
     frame_event = create_event + 1;
     show_event = create_event + 2;
     vpanes_init();
+    remote_init(remote_control);
 }
 
 // the window thread; returns when the window is closed

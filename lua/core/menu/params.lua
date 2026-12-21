@@ -710,11 +710,22 @@ _menu.rebuild_params = function()
   end
 end
 
+-- the last CC of each device and channel, to tell the fine half of a 14 bit CC
+local last_cc = {}
+
 norns.menu_midi_event = function(data, dev)
   local ch = data[1] - 175
   local cc = data[2]
   local v = data[3]
   if ch > 0 and ch < 17 then
+    local key = dev * 32 + ch
+    local prev = last_cc[key]
+    last_cc[key] = {cc = cc, v = v}
+    -- 14 bit: CC 32-63 right after CC 0-31 is its fine part, unless mapped on its own
+    local coarse = nil
+    if cc >= 32 and cc < 64 and prev and prev.cc == cc - 32 and not norns.pmap.rev[dev][ch][cc] then
+      coarse = prev
+    end
     if m.midilearn then
       m.midilearn = false
       m.dev = dev
@@ -726,7 +737,14 @@ norns.menu_midi_event = function(data, dev)
       if _menu.mode then _menu.redraw() end
     else
       --print(cc.." : "..v)
-      local r = norns.pmap.rev[dev][ch][cc]
+      local r = norns.pmap.rev[dev][ch][coarse and coarse.cc or cc]
+      if coarse then
+        -- on the same 0-127 scale, with fractions
+        v = (coarse.v * 128 + v) * 127 / 16383
+        local d = r and norns.pmap.data[r]
+        local t = r and params:t(r)
+        if d and (d.accum or t == params.tBINARY) then r = nil end
+      end
       if r then
         local d = norns.pmap.data[r]
         local t = params:t(r)

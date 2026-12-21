@@ -2,7 +2,8 @@
  * Verdandi as a VST3: an instrument (MIDI in, stereo out) and an effect (stereo in and out,
  * MIDI in). norns runs in its own window (windows/run.ps1); the plugin carries the DAW's
  * audio, MIDI, tempo and transport to it and back (bridge_client.h). Its knobs send MIDI CC 1-16
- * on channel 1, for norns' PARAMETERS > MAP.
+ * on channel 1 in high resolution (14 bit: CC 33-48 carry the fine part), for norns'
+ * PARAMETERS > MAP.
  */
 #include "bridge_client.h"
 
@@ -28,7 +29,7 @@ using namespace Steinberg::Vst;
 namespace {
 
 const ParamID kBuffer = 0;
-// the knobs: knob n (from 0) sends CC n + 1 on channel 1
+// the knobs: knob n (from 0) sends CC n + 1 on channel 1, and then CC n + 33
 const ParamID kKnobFirst = 100;
 const int kKnobs = 16;
 // controllers reach a VST3 as parameters: one for each channel's 128 CCs, pressure and bend
@@ -78,7 +79,7 @@ class Verdandi : public SingleComponentEffect, public IMidiMapping {
             snprintf(text, sizeof(text), "Knob %d (CC %d)", k + 1, k + 1);
             Steinberg::str8ToStr16(name, text, 128);
             parameters.addParameter(
-                new RangeParameter(name, kKnobFirst + k, nullptr, 0, 127, 0, 127, ParameterInfo::kCanAutomate));
+                new RangeParameter(name, kKnobFirst + k, nullptr, 0, 127, 0, 0, ParameterInfo::kCanAutomate));
         }
 
         for (int ch = 0; ch < 16; ch++) {
@@ -266,7 +267,11 @@ class Verdandi : public SingleComponentEffect, public IMidiMapping {
                     if (q->getPoint(p, offset, v) == kResultOk) {
                         // the knob keeps what the host set, for getState
                         setParamNormalized(id, v);
-                        send(0xb0, knob + 1, seven((float)v));
+                        // 14 bit: the coarse part first, as the MIDI standard has it
+                        int fine = (int)lrint(v * 16383);
+                        fine = fine < 0 ? 0 : fine > 16383 ? 16383 : fine;
+                        send(0xb0, knob + 1, fine >> 7);
+                        send(0xb0, knob + 33, fine & 0x7f);
                     }
                 }
                 continue;
