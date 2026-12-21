@@ -1,0 +1,65 @@
+diff --git a/cmd/server.go b/cmd/server.go
+index 28a9051..0b9394e 100644
+--- a/cmd/server.go
++++ b/cmd/server.go
+@@ -24,6 +24,7 @@ import (
+ 
+ var (
+ 	httpPort int
++	httpHost string
+ 	httpFD   int
+ 
+ 	dataDir string
+@@ -44,6 +45,7 @@ var serverCmd = &cobra.Command{
+ 
+ func init() {
+ 	serverCmd.Flags().IntVar(&httpPort, "port", 5000, "HTTP `port`")
++	serverCmd.Flags().StringVar(&httpHost, "host", "", "`address` to listen on (default: all interfaces)")
+ 	serverCmd.Flags().IntVar(&httpFD, "fd", 0, "file `descriptor` on which to serve HTTP (overrides -port)")
+ 
+ 	serverCmd.Flags().StringVar(&dataDir, "data", "data/", "`path` to user data directory (dust)")
+@@ -106,7 +108,7 @@ func serverRun() {
+ 	})
+ 
+ 	// dust api
+-	apiPrefix := filepath.Join(apiRoot, "dust")
++	apiPrefix := filepath.ToSlash(filepath.Join(apiRoot, "dust"))
+ 
+ 	// dbus connection for process management
+ 	dbusConn, err := dbus.NewSystemConnection()
+@@ -148,7 +150,7 @@ func serverRun() {
+ 	if httpFD > 0 {
+ 		l, err = net.FileListener(os.NewFile(uintptr(httpFD), "http"))
+ 	} else {
+-		l, err = net.Listen("tcp", fmt.Sprintf(":%d", httpPort))
++		l, err = net.Listen("tcp", fmt.Sprintf("%s:%d", httpHost, httpPort))
+ 	}
+ 	if err != nil {
+ 		log.Fatalf("listen error: %v", err)
+@@ -267,7 +269,7 @@ func (s *server) listingHandler(ctx *gin.Context) {
+ 			return
+ 		}
+ 
+-		prefix := filepath.Join(s.apiPrefix, name)
++		prefix := filepath.ToSlash(filepath.Join(s.apiPrefix, name))
+ 		subResourcePath := makeResourcePath(prefix)
+ 		dir := handleDirRead(name, &entries, subResourcePath)
+ 		ctx.JSON(http.StatusOK, dir)
+@@ -863,7 +865,7 @@ type devicePathFunc func(name string) string
+ 
+ func makeDevicePath(prefix string) devicePathFunc {
+ 	return func(name string) string {
+-		return filepath.Join(prefix, name)
++		return filepath.ToSlash(filepath.Join(prefix, name))
+ 	}
+ }
+ 
+@@ -875,7 +877,7 @@ func makeResourcePath(prefix string) prefixFunc {
+ 		for _, part := range parts {
+ 			escaped = append(escaped, url.PathEscape(part))
+ 		}
+-		return filepath.Join(prefix, filepath.Join(escaped...))
++		return filepath.ToSlash(filepath.Join(prefix, filepath.Join(escaped...)))
+ 	}
+ }
+ 
