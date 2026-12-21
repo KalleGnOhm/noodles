@@ -119,6 +119,10 @@ int matron_main(int argc, char **argv) {
     // start listening for screen events
     screen_results_init();
     screen_events_init();
+#ifdef _WIN32
+    extern void screen_refresh_start(void); // platform/windows/main.cc
+    screen_refresh_start();
+#endif
 
     // now is a good time to set our cleanup
     fprintf(stderr, "setting cleanup...\n");

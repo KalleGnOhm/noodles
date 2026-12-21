@@ -63,8 +63,8 @@ int crone_main() {
     sc->start();
 
     cout << "connecting ports... " << endl;
-#ifndef __APPLE__
-    // On macOS only the input selector may connect physical capture (lua/core/menu.lua).
+#if !defined(__APPLE__) && !defined(_WIN32)
+    // On macOS and Windows only the input selector may connect physical capture (lua/core/menu.lua).
     m->connectAdcPorts();
 #endif
     m->connectDacPorts();

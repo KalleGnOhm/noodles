@@ -83,16 +83,26 @@ static void *clock_host_run(void *p) {
     if (sock < 0 || bind(sock, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
         fprintf(stderr, "clock_host: cannot listen on 127.0.0.1:%d, no host clock\n", port);
         if (sock >= 0) {
+#ifdef _WIN32
+            closesocket(sock);
+#else
             close(sock);
+#endif
         }
         return NULL;
     }
     struct timeval tv = {0, 250000};
+    #ifdef _WIN32
+    (void)tv;
+    DWORD timeout_ms = 250;
+    setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, (const char *)&timeout_ms, sizeof(timeout_ms));
+#else
     setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+#endif
     double last = 0;
     for (;;) {
         clock_host_msg_t m;
-        ssize_t n = recv(sock, &m, sizeof(m), 0);
+        ssize_t n = recv(sock, (char *)&m, sizeof(m), 0);
         double now = clock_get_system_time();
         if (n == (ssize_t)sizeof(m) && m.magic == CLOCK_HOST_MAGIC) {
             last = now;

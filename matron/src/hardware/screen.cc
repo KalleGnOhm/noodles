@@ -105,6 +105,24 @@ void screen_init(void) {
     cairo_set_source_surface(cr, surface, 0, 0);
 }
 
+// cairo_show_text from a whole pixel. cairo 1.18 (the Windows build) places letters between
+// pixels, so text centred on an odd width smears over two columns; a norns, with an older cairo,
+// does not
+static void show_text(const char *s) {
+#ifdef _WIN32
+    if (cairo_has_current_point(cr)) {
+        double x, y;
+        cairo_get_current_point(cr, &x, &y);
+        cairo_user_to_device(cr, &x, &y);
+        x = floor(x + 0.5);
+        y = floor(y + 0.5);
+        cairo_device_to_user(cr, &x, &y);
+        cairo_move_to(cr, x, y);
+    }
+#endif
+    cairo_show_text(cr, s);
+}
+
 //-----------------
 //-- screen commands
 
@@ -112,14 +130,14 @@ void screen_text_right(const char *s) {
     cairo_text_extents_t extents;
     cairo_text_extents(cr, s, &extents);
     cairo_rel_move_to(cr, -extents.width, 0);
-    cairo_show_text(cr, s);
+    show_text(s);
 }
 
 void screen_text_center(const char *s) {
     cairo_text_extents_t extents;
     cairo_text_extents(cr, s, &extents);
     cairo_rel_move_to(cr, -extents.width * 0.5, 0);
-    cairo_show_text(cr, s);
+    show_text(s);
 }
 
 void screen_text_trim(char *s, double w) {
@@ -132,7 +150,7 @@ void screen_text_trim(char *s, double w) {
             return;
         }
     } while (extents.width > w);
-    cairo_show_text(cr, s);
+    show_text(s);
 }
 
 void screen_current_point() {
@@ -451,7 +469,7 @@ void screen_fill(void) {
 }
 
 void screen_text(const char *s) {
-    cairo_show_text(cr, s);
+    show_text(s);
 }
 
 void screen_clear(void) {

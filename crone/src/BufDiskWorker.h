@@ -15,6 +15,7 @@
 #ifndef CRONE_BUFMANAGER_H
 #define CRONE_BUFMANAGER_H
 
+#include <string>
 #include <atomic>
 #include <condition_variable>
 #include <functional>

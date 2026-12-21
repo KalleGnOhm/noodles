@@ -15,6 +15,7 @@
 #include <utility>
 
 #include "BufDiskWorker.h"
+#include "Resample.h"
 
 using namespace crone;
 
@@ -323,6 +324,14 @@ void BufDiskWorker::readBufferMono(const std::string &path, BufDesc &buf,
 
     size_t bufFrames = buf.frames;
 
+    // at 48k files are copied frame for frame, as on the device
+    if (sampleRate != 48000 && file.samplerate() != sampleRate) {
+        float *dst[] = {buf.data};
+        int chans[] = {std::min(std::max(chanSrc, 0), file.channels() - 1)};
+        readResampled(file, sampleRate, dst, chans, 1, bufFrames, startSrc, startDst, dur, preserve, mix);
+        return;
+    }
+
     size_t frSrc = secToFrame(startSrc);
     clamp(frSrc, file.frames() - 1);
 
@@ -387,6 +396,14 @@ void BufDiskWorker::readBufferStereo(const std::string &path, BufDesc &buf0, Buf
 
     size_t bufFrames = buf0.frames < buf1.frames ? buf0.frames : buf1.frames;
 
+    // at 48k files are copied frame for frame, as on the device
+    if (sampleRate != 48000 && file.samplerate() != sampleRate && file.channels() >= 2) {
+        float *dst[] = {buf0.data, buf1.data};
+        int chans[] = {0, 1};
+        readResampled(file, sampleRate, dst, chans, 2, bufFrames, startTimeSrc, startTimeDst, dur, preserve, mix);
+        return;
+    }
+
     size_t frSrc = secToFrame(startTimeSrc);
     clamp(frSrc, file.frames() - 1);
 
@@ -444,7 +461,7 @@ cleanup:
 }
 
 void BufDiskWorker::writeBufferMono(const std::string &path, BufDesc &buf, float start, float dur) noexcept {
-    const int sr = 48000;
+    const int sr = sampleRate;
     const int channels = 1;
     const int format = SF_FORMAT_WAV | SF_FORMAT_PCM_24;
 
@@ -495,7 +512,7 @@ void BufDiskWorker::writeBufferMono(const std::string &path, BufDesc &buf, float
 }
 
 void BufDiskWorker::writeBufferStereo(const std::string &path, BufDesc &buf0, BufDesc &buf1, float start, float dur) noexcept {
-    const int sr = 48000;
+    const int sr = sampleRate;
     const int channels = 2;
     const int format = SF_FORMAT_WAV | SF_FORMAT_PCM_24;
     SndfileHandle file(path, SFM_WRITE, format, channels, sr);

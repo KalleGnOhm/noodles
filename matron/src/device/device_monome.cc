@@ -13,6 +13,10 @@
 
 #include "device.h"
 #include "device_monome.h"
+#ifdef _WIN32
+#include <string.h>
+#include "platform/windows/vgrid_win.h"
+#endif
 
 #define clamp_upper(value, max) ((value) < (max) ? (value) : (max))
 #define clamp_lower(value, min) ((value) > (min) ? (value) : (min))
@@ -118,6 +122,12 @@ void dev_monome_set_rotation(struct dev_monome *md, uint8_t rotation) {
         }
     }
     monome_set_rotation(md->m, (monome_rotate_t)rotation);
+#ifdef _WIN32
+    // the virtual grid's window is turned to match
+    if (strcmp(md->dev.path, VGRID_WIN_PATH) == 0) {
+        vgrid_win_set_rotation(rotation);
+    }
+#endif
 }
 
 // enable/disable grid tilt

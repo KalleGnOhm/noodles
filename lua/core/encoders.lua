@@ -61,6 +61,12 @@ encoders.process = function(n,d)
 end
 
 --- process delta, selected if _norns.adc_rev() == 0 in norns.lua
+--- one step from a computer key: no knob sensitivity or acceleration in between
+encoders.step = function(n,d)
+  if encoders.callback then encoders.callback(n,d) end
+  screen.ping()
+end
+
 encoders.process_with_accel = function(n,d)
   now = util.time()
   local diff = now - encoders.time[n]

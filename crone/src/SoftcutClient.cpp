@@ -63,6 +63,7 @@ void crone::SoftcutClient::process(jack_nframes_t numFrames) {
 void crone::SoftcutClient::setSampleRate(jack_nframes_t sr) {
     bufDur = (float)BufFrames / sr;
     cut.setSampleRate(sr);
+    BufDiskWorker::init(sr); // buffer files are read and written at the engine rate
 }
 
 void crone::SoftcutClient::clearBusses(size_t numFrames) {

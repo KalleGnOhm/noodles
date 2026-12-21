@@ -279,7 +279,7 @@ MixerClient::SmoothLevelList::SmoothLevelList() {
     dac.setTarget(1.f);
     ext.setTarget(1.f);
     cut.setTarget(1.f);
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(_WIN32)
     // A saved MIC may connect before Lua restores the MIX controls.
     monitor.setTarget(0.f);
 #else

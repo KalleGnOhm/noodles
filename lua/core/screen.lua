@@ -8,7 +8,7 @@ local Screen = {}
 local metro = require 'core/metro'
 local screensaver = metro[36]
 -- Verdandi draws a window. Only the hardware OLED needs idle blanking.
-local idle_blanking = os.getenv("NORNS_PLATFORM") ~= "macos"
+local idle_blanking = os.getenv("NORNS_PLATFORM") == nil
 
 local sleeping = false
 

@@ -182,7 +182,7 @@ class Client {
                 throw std::runtime_error("connectAdcPorts() failed");
             }
         }
-        free(ports);
+        jack_free(ports);
     }
 
     void connectDacPorts() {
@@ -207,7 +207,7 @@ class Client {
                 throw std::runtime_error("failed to connect output port");
             }
         }
-        free(ports);
+        jack_free(ports);
     }
 
     //---- getters

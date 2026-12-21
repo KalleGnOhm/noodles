@@ -1,6 +1,6 @@
 #pragma once
 
-#ifndef __APPLE__
+#if !defined(__APPLE__) && !defined(_WIN32)
 #include <alsa/asoundlib.h>
 #endif
 #include <stdbool.h>
@@ -15,7 +15,9 @@ extern "C" {
 struct dev_midi {
     struct dev_common dev;
     bool clock_enabled;
-#ifdef __APPLE__
+#if defined(_WIN32)
+    struct winmm_port *port; // NULL for the virtual port, see platform/windows/device_midi_winmm.inc
+#elif defined(__APPLE__)
     // CoreMIDI object refs (UInt32), see platform/macos/device_midi_coremidi.inc
     uint32_t src;     // MIDIEndpointRef we read from (0 = none)
     uint32_t dst;     // MIDIEndpointRef we send to (0 = none)

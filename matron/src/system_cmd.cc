@@ -152,6 +152,14 @@ static const system_action_t system_actions[] = {
     {"reset", "touch \"$HOME/.norns-restart\"; sleep 0.5; pkill -TERM -a -x 'norns|Verdandi'", "norns-reset"},
     {"update", "echo 'Verdandi: update scripts in maiden, Verdandi itself with a new version of the app'", "norns-update"},
 };
+#elif defined(_WIN32)
+// Windows (windows/run.ps1 supervises norns): each leaves a marker that run.ps1 watches for. it
+// then stops everything, and for RESTART starts it again. SLEEP does not power off the PC
+static const system_action_t system_actions[] = {
+    {"shutdown", ": > \"$HOME/.norns-shutdown\"", "norns-shutdown"},
+    {"reset", ": > \"$HOME/.norns-restart\"", "norns-reset"},
+    {"update", "echo 'Verdandi: there is no updater on Windows'", "norns-update"},
+};
 #else
 static const system_action_t system_actions[] = {
     {"shutdown", "sleep 0.5; sudo shutdown now", "norns-shutdown"},

@@ -355,6 +355,15 @@ _norns.window_button = function(n)
     if manual then _norns.open_url(manual) end
   elseif n == 6 then
     _menu.next_input()
+  elseif n == 7 then
+    _menu.set_input("off")
+  elseif n > 10 then
+    -- picked in the input menu (Windows, sdl_window.cc), one byte: 10 + k is the k-th
+    -- stereo pair, 100 + i is input i on both sides
+    local spec = n > 100 and tostring(n - 100) or ((n - 10) * 2 - 1) .. "," .. (n - 10) * 2
+    audio.set_capture_choice(spec)
+    audio.disconnect_capture()
+    _menu.set_input("mic")
   end
 end
 

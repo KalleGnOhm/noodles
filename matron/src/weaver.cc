@@ -56,6 +56,8 @@
 #ifdef __APPLE__
 #include "platform/macos/open_url.h"
 #include "platform/macos/sdl_bridge.h"
+#elif defined(_WIN32)
+#include "platform/macos/sdl_bridge.h"
 #endif
 
 extern "C" {
@@ -347,8 +349,10 @@ static int _wall_time_get_delta(lua_State *l);
 static int _platform(lua_State *l);
 static int _platform_factory(lua_State *l);
 static int _platform_shield(lua_State *l);
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(_WIN32)
 static int _show_control(lua_State *l);
+#endif
+#ifdef __APPLE__
 static int _open_url(lua_State *l);
 static int _grid_window(lua_State *l);
 static int _app_input(lua_State *l);
@@ -685,8 +689,10 @@ void w_init(void) {
     lua_register_norns("platform", &_platform);
     lua_register_norns("platform_factory", &_platform_factory);
     lua_register_norns("platform_shield", &_platform_shield);
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(_WIN32)
     lua_register_norns("show_control", &_show_control);
+#endif
+#ifdef __APPLE__
     lua_register_norns("open_url", &_open_url);
     lua_register_norns("grid_window", &_grid_window);
     lua_register_norns("app_input", &_app_input);
@@ -2771,7 +2777,7 @@ void w_handle_clock_stop() {
 
 // gpio handler
 void w_handle_key(const int n, const int val) {
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(_WIN32)
     sdl_bridge_show_control(SDL_BRIDGE_SHOW_KEY, n, val);
 #endif
     lua_getglobal(lvm, "_norns");
@@ -2797,7 +2803,7 @@ void w_handle_window_button(const int n) {
 
 // gpio handler
 void w_handle_enc(const int n, const int delta) {
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(_WIN32)
     sdl_bridge_show_control(SDL_BRIDGE_SHOW_ENC, n, delta);
 #endif
     lua_getglobal(lvm, "_norns");
@@ -2975,7 +2981,15 @@ void w_handle_system_cmd_done(bool ok, char *err, const int cb_ref) {
 }
 
 void w_handle_screen_refresh() {
+#ifdef _WIN32
+    extern void screen_refresh_done(void); // platform/windows/main.cc
+    screen_refresh_done();
+#endif
     lua_getglobal(lvm, "refresh");
+    if (!lua_isfunction(lvm, -1)) { // lua is still starting
+        lua_pop(lvm, 1);
+        return;
+    }
     l_report(lvm, l_docall(lvm, 0, 0));
 }
 
@@ -3615,7 +3629,7 @@ int _platform_shield(lua_State *l) {
     return 1;
 }
 
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(_WIN32)
 /***
  * macOS window: show a key/enc event that lua sent to _norns.key/_norns.enc itself
  * (keyboard as hardware keys); events from matron are shown by w_handle_key/enc.
@@ -3629,6 +3643,8 @@ int _show_control(lua_State *l) {
     sdl_bridge_show_control((int)luaL_checkinteger(l, 1), (int)luaL_checkinteger(l, 2), (int)luaL_checkinteger(l, 3));
     return 0;
 }
+#endif
+#ifdef __APPLE__
 
 /***
  * macOS: open a web page (http/https) or a local file in its default app

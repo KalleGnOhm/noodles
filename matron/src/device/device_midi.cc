@@ -1,4 +1,4 @@
-#ifndef __APPLE__
+#if !defined(__APPLE__) && !defined(_WIN32)
 #include <alsa/asoundlib.h>
 #endif
 #include <pthread.h>
@@ -13,7 +13,7 @@
 
 #define DEV_MIDI_INPUT_BUFFER_SIZE 128
 
-#ifndef __APPLE__
+#if !defined(__APPLE__) && !defined(_WIN32)
 unsigned int dev_midi_port_count(const char *path) {
     int card;
     int alsa_dev;
@@ -305,8 +305,10 @@ static inline ssize_t dev_midi_consume_buffer(midi_input_state_t *state, ssize_t
     return i;
 }
 
-#ifdef __APPLE__
+#if defined(__APPLE__)
 #include "platform/macos/device_midi_coremidi.inc"
+#elif defined(_WIN32)
+#include "platform/windows/device_midi_winmm.inc"
 #else
 void *dev_midi_start(void *self) {
     struct dev_midi *midi = (struct dev_midi *)self;

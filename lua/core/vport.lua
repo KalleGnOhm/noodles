@@ -81,6 +81,19 @@ function vport.promote_hardware(vports, devices)
       end
     end
   end
+
+  -- with no real device around, the virtual one takes slot 1 from "none" or from one that is
+  -- not connected (that name moves to the virtual one's slot): most scripts only use slot 1
+  for _, device in pairs(devices) do
+    if not vport.is_virtual_name(device.name) then return end
+  end
+  if connected[vports[1].name] then return end
+  for i = 2, #vports do
+    if connected[vports[i].name] then
+      vports[1].name, vports[i].name = vports[i].name, vports[1].name
+      return
+    end
+  end
 end
 
 return vport

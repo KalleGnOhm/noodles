@@ -10,22 +10,31 @@
  * connections come back. MIDI from the DAW appears as the CoreMIDI source "Verdandi AUv3".
  *
  * started by macos/norns.sh; idle until an AU connects.
+ *
+ * on Windows (windows/run.ps1) the same program serves the VST3: the jack client is "daw",
+ * and the DAW's MIDI goes by UDP to norns' "virtual" port (device_midi_winmm.inc).
  */
 
+#ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#else
 #include <CoreMIDI/CoreMIDI.h>
 #include <arpa/inet.h>
-#include <errno.h>
-#include <jack/jack.h>
 #include <mach/mach.h>
 #include <mach/mach_time.h>
 #include <mach/thread_policy.h>
 #include <netinet/in.h>
+#include <sys/socket.h>
+#endif
+#include <errno.h>
+#include <jack/jack.h>
 #include <signal.h>
+#include <stdbool.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/socket.h>
 #include <sys/time.h>
 #include <time.h>
 #include <unistd.h>
@@ -45,14 +54,26 @@ static _Atomic(bc_t *) adapter = NULL;
 static atomic_bool reconfigure = false; // jack's period changed
 static _Atomic uint32_t period_in_use = 0;
 
+#ifdef _WIN32
+#define CLIENT_NAME "daw"
+#else
+#define CLIENT_NAME "auv3"
 static MIDIClientRef midi_client;
 static MIDIEndpointRef midi_source;
+#endif
 
 // connections we replaced while active: src -> dst pairs
 static char saved[MAX_LINKS][2][PORT_NAME];
 static int n_saved = 0;
 
 // this loop answers the DAW within one host buffer: schedule it like an audio thread
+#ifdef _WIN32
+static void make_realtime(double period_s) {
+    (void)period_s;
+    SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS);
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+}
+#else
 static void make_realtime(double period_s) {
     mach_timebase_info_data_t tb;
     mach_timebase_info(&tb);
@@ -65,6 +86,7 @@ static void make_realtime(double period_s) {
     thread_policy_set(mach_thread_self(), THREAD_TIME_CONSTRAINT_POLICY, (thread_policy_t)&policy,
                       THREAD_TIME_CONSTRAINT_POLICY_COUNT);
 }
+#endif
 
 static double now_ms(void) {
     struct timespec ts;
@@ -212,7 +234,7 @@ static void activate(uint32_t sample_rate, uint32_t daw_block, uint32_t margin) 
             1000.0 * bc_latency(a) / sample_rate);
 }
 
-static void deactivate(void) {
+static void deactivate(const char *why) {
     bc_t *a = atomic_exchange(&adapter, NULL);
     if (a == NULL) {
         return;
@@ -221,7 +243,7 @@ static void deactivate(void) {
     // let a running process cycle finish with the old one
     usleep(100000);
     bc_destroy(a);
-    fprintf(stderr, "auv3_bridge: AU gone, norns audio back on the audio interface\n");
+    fprintf(stderr, "auv3_bridge: AU gone (%s), norns audio back on the audio interface\n", why);
 }
 
 // the host clock for matron (clock_host.cc), at most every few ms
@@ -241,7 +263,7 @@ static void clock_send(const bc_clock_t *c, uint32_t flags) {
         m.tempo = c->tempo;
     }
     m.flags = flags;
-    sendto(clock_sock, &m, sizeof(m), 0, (struct sockaddr *)&clock_addr, sizeof(clock_addr));
+    sendto(clock_sock, (const void *)&m, sizeof(m), 0, (struct sockaddr *)&clock_addr, sizeof(clock_addr));
 }
 
 static void clock_forward(bc_t *a) {
@@ -259,6 +281,23 @@ static void clock_forward(bc_t *a) {
     clock_send(&c, flags);
 }
 
+#ifdef _WIN32
+static int midi_sock = -1;
+static struct sockaddr_in midi_addr;
+
+static void midi_forward(const uint8_t *bytes, int n) {
+    if (midi_sock >= 0) {
+        sendto(midi_sock, (const char *)bytes, n, 0, (struct sockaddr *)&midi_addr, sizeof(midi_addr));
+    }
+}
+
+static void midi_open(void) {
+    midi_sock = (int)socket(AF_INET, SOCK_DGRAM, 0);
+    midi_addr.sin_family = AF_INET;
+    midi_addr.sin_port = htons(getenv("NORNS_DAW_MIDI_PORT") ? atoi(getenv("NORNS_DAW_MIDI_PORT")) : NB_MIDI_PORT);
+    midi_addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+}
+#else
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 static void midi_forward(const uint8_t *bytes, int n) {
@@ -272,10 +311,23 @@ static void midi_forward(const uint8_t *bytes, int n) {
 }
 #pragma clang diagnostic pop
 
+static void midi_open(void) {
+    if (MIDIClientCreate(CFSTR("Verdandi AUv3 bridge"), NULL, NULL, &midi_client) != noErr ||
+        MIDISourceCreate(midi_client, CFSTR("Verdandi AUv3"), &midi_source) != noErr) {
+        fprintf(stderr, "auv3_bridge: no CoreMIDI source, DAW MIDI will not reach norns\n");
+    }
+}
+#endif
+
 int main(void) {
+#ifdef _WIN32
+    WSADATA wsa;
+    WSAStartup(MAKEWORD(2, 2), &wsa);
+#else
     signal(SIGPIPE, SIG_IGN);
+#endif
     jack_status_t status;
-    client = jack_client_open("auv3", JackNoStartServer, &status);
+    client = jack_client_open(CLIENT_NAME, JackNoStartServer, &status);
     if (client == NULL) {
         fprintf(stderr, "auv3_bridge: no jack server\n");
         return 1;
@@ -299,10 +351,7 @@ int main(void) {
     atomic_store(&period_in_use, jack_get_buffer_size(client));
     atomic_store(&reconfigure, false);
 
-    if (MIDIClientCreate(CFSTR("Verdandi AUv3 bridge"), NULL, NULL, &midi_client) != noErr ||
-        MIDISourceCreate(midi_client, CFSTR("Verdandi AUv3"), &midi_source) != noErr) {
-        fprintf(stderr, "auv3_bridge: no CoreMIDI source, DAW MIDI will not reach norns\n");
-    }
+    midi_open();
 
     int port = getenv("NORNS_AUV3_PORT") ? atoi(getenv("NORNS_AUV3_PORT")) : NB_PORT;
     int sock = socket(AF_INET, SOCK_DGRAM, 0);
@@ -314,8 +363,13 @@ int main(void) {
         fprintf(stderr, "auv3_bridge: cannot bind 127.0.0.1:%d (%s)\n", port, strerror(errno));
         return 1;
     }
+#ifdef _WIN32
+    DWORD tv = 200;
+    setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, (const char *)&tv, sizeof(tv));
+#else
     struct timeval tv = {0, 200000};
     setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+#endif
     fprintf(stderr, "auv3_bridge: waiting for the AU on 127.0.0.1:%d\n", port);
     make_realtime(jack_get_buffer_size(client) / (double)jack_get_sample_rate(client));
 
@@ -340,10 +394,10 @@ int main(void) {
     for (;;) {
         struct sockaddr_in from;
         socklen_t flen = sizeof(from);
-        ssize_t n = recvfrom(sock, pkt, sizeof(pkt), 0, (struct sockaddr *)&from, &flen);
+        ssize_t n = recvfrom(sock, (void *)pkt, sizeof(pkt), 0, (struct sockaddr *)&from, &flen);
         if (n < (ssize_t)sizeof(nb_header_t)) {
             if (atomic_load(&adapter) != NULL && now_ms() - last > IDLE_TIMEOUT_MS) {
-                deactivate();
+                deactivate("silent for 1 s");
                 clock_send(NULL, 0);
                 rate = 0;
             }
@@ -362,7 +416,7 @@ int main(void) {
             continue;
         }
         if (h.type == NB_BYE) {
-            deactivate();
+            deactivate("it said bye");
             clock_send(NULL, 0);
             rate = 0;
             continue;
@@ -379,7 +433,7 @@ int main(void) {
         if (h.sample_rate != rate || want_block != daw_block || h.margin != margin || restarted ||
             atomic_exchange(&reconfigure, false)) {
             if (h.sample_rate != rate || restarted) {
-                deactivate();
+                deactivate("it started over");
                 want_block = h.daw_block;
             }
             rate = h.sample_rate;
@@ -411,7 +465,7 @@ int main(void) {
         for (int c = 0; c < NB_CHANNELS; c++) {
             memcpy(pkt + sizeof(h) + c * NB_BLOCK * sizeof(float), out[c], NB_BLOCK * sizeof(float));
         }
-        sendto(sock, pkt, sizeof(h) + NB_AUDIO_BYTES(NB_BLOCK), 0, (struct sockaddr *)&from, flen);
+        sendto(sock, (const void *)pkt, sizeof(h) + NB_AUDIO_BYTES(NB_BLOCK), 0, (struct sockaddr *)&from, flen);
         clock_forward(a);
         if (debug && a != NULL && now_ms() - debug_ms > 1000) {
             debug_ms = now_ms();

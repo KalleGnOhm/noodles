@@ -405,14 +405,45 @@ if not input_selector then
   Audio.default_system_routes["system:capture_2"] = "crone:input_2"
 end
 
+-- Which of an interface's inputs: "3,4", or "3" for one input on both sides. In order: the
+-- one picked in the window (Windows: right-click MIC), windows/run.ps1 -Inputs, the one
+-- picked last time, 1 and 2.
+local CAPTURE_KEPT = "/home/we/.norns-capture"
+local capture_picked = nil
+
+function Audio.capture_choice()
+  if capture_picked then return capture_picked end
+  local env = os.getenv("NORNS_CAPTURE")
+  if env then return env end
+  local f = io.open(CAPTURE_KEPT)
+  if f then
+    local kept = f:read("l")
+    f:close()
+    if kept and kept:match("^%d") then return kept end
+  end
+  return "1,2"
+end
+
+function Audio.set_capture_choice(spec)
+  capture_picked = spec
+  local f = io.open(CAPTURE_KEPT, "w")
+  if f then
+    f:write(spec, "\n")
+    f:close()
+  end
+end
+
 -- A mono Mac microphone feeds both channels. The switch is a system setting,
 -- so changing it must not flag the script as having modified its routing.
 function Audio.connect_capture()
   local ports = {}
   for _, name in ipairs(_norns.audio_get_output_ports()) do ports[name] = true end
-  if not ports["system:capture_1"] then return end
-  local right = ports["system:capture_2"] and "system:capture_2" or "system:capture_1"
-  _norns.audio_connect("system:capture_1", "crone:input_1")
+  local l, r = Audio.capture_choice():match("^(%d+),?(%d*)")
+  local left = "system:capture_" .. (l or "1")
+  if not ports[left] then return end
+  local right = "system:capture_" .. (r or "")
+  if not ports[right] then right = left end
+  _norns.audio_connect(left, "crone:input_1")
   _norns.audio_connect(right, "crone:input_2")
 end
 

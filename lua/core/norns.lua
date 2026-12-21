@@ -139,6 +139,11 @@ norns.encoders = require 'core/encoders'
 
 _norns.enc = _norns.adc_rev()==1 and norns.encoders.process or norns.encoders.process_with_accel
 --_norns.enc = norns.encoders.process_with_accel
+-- windows (Verdandi): knob n + 10 is a key press on the computer keyboard (sdl_window.cc)
+local turn_knob = _norns.enc
+_norns.enc = function(n, delta)
+  if n > 10 then norns.encoders.step(n - 10, delta) else turn_knob(n, delta) end
+end
 
 -- extend paths config table
 local p = _path

@@ -56,6 +56,15 @@ Crone {
 		}, {
 			Server.scsynth;
 			server = Server.local;
+			// Windows (windows/run.ps1): the scsynth built with JACK, not the installed one
+			if("NORNS_SCSYNTH".getenv.notNil, {
+				Server.program = "NORNS_SCSYNTH".getenv;
+				// and add-on units that lie in dust, as scripts bring them
+				server.options.ugenPluginsPath = ["NORNS_SC_PLUGINS".getenv, "NORNS_DUST_PLUGINS".getenv].reject(_.isNil);
+				// a soundcard buffer that 64 does not divide (96) needs smaller blocks, or
+				// part of every buffer stays silent
+				"NORNS_SC_BLOCK".getenv !? { |n| server.options.blockSize = n.asInteger };
+			});
 			serverPort = server.addr.port;
 			// doesn't work on supernova - "invallid argument" - too big?
 			// server.options.memSize = 2**16;

@@ -20,20 +20,37 @@ end
 -- escape for use as a lua pattern
 local real_pattern = real:gsub('[%^%$%(%)%%%.%[%]%*%+%-%?]', '%%%0')
 
+local windows = package.config:sub(1, 1) == '\\'
+-- windows has no /tmp that lua, the shell and norns would all agree on: one folder for it
+local tmp = windows and os.getenv('TEMP') and os.getenv('TEMP'):gsub('\\', '/') .. '/norns-tmp'
+if tmp then
+  os.execute('mkdir -p "' .. tmp .. '"')
+end
+
 -- '/home/we' as a whole path component, anywhere in s (paths are often inside shell
 -- commands or engine arguments)
-local function to_real(s)
-  if type(s) ~= 'string' or not s:find(VIRTUAL, 1, true) then
+local function replace(s, path, with)
+  if not s:find(path, 1, true) then
     return s
   end
-  return (s:gsub('()' .. VIRTUAL .. '()', function(a, b)
+  return (s:gsub('()' .. path .. '()', function(a, b)
     local before = a > 1 and s:sub(a - 1, a - 1) or ''
     local after = s:sub(b, b)
     if before:match('[%w_%.%-]') or after:match('[%w_%.%-]') then
       return nil -- part of a longer name, leave it
     end
-    return real
+    return with
   end))
+end
+
+local function to_real(s)
+  if type(s) ~= 'string' then
+    return s
+  end
+  if tmp then
+    s = replace(s, '/tmp', tmp)
+  end
+  return replace(s, VIRTUAL, real)
 end
 
 local function to_virtual(s)
@@ -59,7 +76,17 @@ end
 
 --- files
 local open, lines, input, output = io.open, io.lines, io.input, io.output
-io.open = function(path, ...) return open(to_real(path), ...) end
+io.open = function(path, mode, ...)
+  local real_path = to_real(path)
+  local f, err, code = open(real_path, mode, ...)
+  -- a norns opens a folder for reading, and scripts ask that way whether one exists. windows
+  -- refuses: give them an empty file instead. (rename onto itself succeeds if it is there)
+  if f == nil and windows and type(real_path) == 'string' and (mode == nil or mode == 'r' or mode == 'rb') then
+    local bare = real_path:gsub('(.)[/\\]+$', '%1')
+    if os.rename(bare, bare) then return open('NUL', 'r') end
+  end
+  return f, err, code
+end
 io.lines = function(path, ...)
   if path == nil then return lines() end
   return lines(to_real(path), ...)
@@ -71,9 +98,28 @@ local remove, rename = os.remove, os.rename
 os.remove = function(path) return remove(to_real(path)) end
 os.rename = function(a, b) return rename(to_real(a), to_real(b)) end
 
+-- code is read from the real file but named by its virtual path: libraries find their own
+-- folder with debug.getinfo(1).source and match it against _path.code (nb does)
 local _loadfile, _dofile = loadfile, dofile
-loadfile = function(path, ...) return _loadfile(to_real(path), ...) end
-dofile = function(path) return _dofile(to_real(path)) end
+local function load_virtual(path, ...)
+  local f = open(to_real(path), 'rb')
+  if f == nil then return _loadfile(to_real(path), ...) end -- for its error message
+  local code = f:read('a')
+  f:close()
+  -- as luaL_loadfile: skip a byte order mark and a '#!' line, keeping the line numbers
+  code = code:gsub('^\239\187\191', ''):gsub('^#[^\n]*', '')
+  return load(code, '@' .. to_virtual(path), ...)
+end
+loadfile = function(path, ...)
+  if path == nil then return _loadfile() end
+  return load_virtual(path, ...)
+end
+dofile = function(path)
+  if path == nil then return _dofile() end
+  local chunk, err = load_virtual(path)
+  if chunk == nil then error(err, 0) end
+  return chunk()
+end
 
 --- shell
 local execute, popen = os.execute, io.popen
@@ -109,7 +155,7 @@ local function search(path_list, loader)
     return f, file
   end
 end
-package.searchers[2] = search(function() return package.path end, function(file) return _loadfile(file) end)
+package.searchers[2] = search(function() return package.path end, function(file) return load_virtual(file) end)
 package.searchers[3] = search(function() return package.cpath end, function(file, name)
   return package.loadlib(file, 'luaopen_' .. name:gsub('%.', '_'))
 end)

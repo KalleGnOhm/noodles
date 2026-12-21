@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include <sys/types.h>
 
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(_WIN32)
 // homebrew ships liblo >= 0.32, which declares lo_message as a typed pointer
 #include <lo/lo_types.h>
 #else
