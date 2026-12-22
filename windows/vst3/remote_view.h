@@ -13,6 +13,7 @@
 
 #include "device_skin.h"
 #include "drop_sample.h"
+#include "knob_params.h"
 #include "remote_protocol.h"
 #include "skin_theme.h"
 
@@ -70,8 +71,42 @@ class RemoteView {
         baseDrawn_ = false;
     }
 
+    // the knobs' parameters, fresh from norns: false if it is not running
+    bool askParams(sn_params &out) {
+        const std::wstring home = sn_home();
+        if (home.empty() || !running()) return false;
+        const uint64_t before = sn_params::written(home);
+        send(SN_PARAMS, 0, 0);
+        for (int i = 0; i < 50 && sn_params::written(home) == before; i++) Sleep(10);
+        Sleep(10); // all of it
+        out.read(home);
+        return true;
+    }
+
+    void assign(int knob, int param) { send(SN_MAP, knob + 1, param); }
+
+    // the names under the knobs follow norns: true when they have changed
+    bool followParams() {
+        if (GetTickCount() - looked_ < 300) return false;
+        looked_ = GetTickCount();
+        const std::wstring home = sn_home();
+        const uint64_t at = sn_params::written(home);
+        if (at == paramsAt_) return false;
+        sn_params now;
+        if (at && !now.read(home)) return false; // being written: next time
+        paramsAt_ = at;
+        bool differ = false;
+        for (int k = 0; k < kKnobs; k++) {
+            differ = differ || names_[k] != now.knob[k];
+            names_[k] = now.knob[k];
+        }
+        if (differ) stripDrawn_ = false;
+        return differ;
+    }
+
     // something new to draw since the last paint
     bool changed() {
+        if (followParams()) return true;
         if (noted_ && GetTickCount() - noteAt_ >= 4000) return true; // the note goes
         uint32_t frame = 0;
         with_screen([&](const sn_screen_t *s) { frame = s->frame; });
@@ -165,7 +200,7 @@ class RemoteView {
                 flat_rgb(c, FLAT_BG, 1);
                 cairo_fill(c);
             }
-            knob(c, k, knobs[k]);
+            knob(c, k, knobs[k], names_[k]);
             knobs_[k] = knobs[k];
         }
         cairo_destroy(c);
@@ -265,6 +300,10 @@ class RemoteView {
     }
 
   private:
+    std::string names_[16];
+    uint64_t paramsAt_ = ~0ull;
+    DWORD looked_ = 0;
+
     char note_[160] = {};
     DWORD noteAt_ = 0;
     bool noted_ = false;
@@ -310,12 +349,35 @@ class RemoteView {
     }
 
     // a CC knob: the scale lit up to the value, 270 degrees from bottom left
-    static void knob(cairo_t *cr, int k, double v) {
+    // a parameter's name over its knob, cut to the knob's room
+    static void label(cairo_t *cr, double x, double y, std::string name) {
+        cairo_select_font_face(cr, "Helvetica Neue", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
+        cairo_set_font_size(cr, 12);
+        cairo_text_extents_t te;
+        bool cut = false;
+        for (;;) {
+            cairo_text_extents(cr, (cut ? name + "..." : name).c_str(), &te);
+            if (te.width <= 108 || name.empty()) break;
+            do { // a whole UTF-8 character
+                const unsigned char last = name.back();
+                name.pop_back();
+                if ((last & 0xc0) != 0x80) break;
+            } while (!name.empty());
+            cut = true;
+        }
+        text(cr, x, y, 12, (cut ? name + "..." : name).c_str(), FLAT_SOFT);
+    }
+
+    static void knob(cairo_t *cr, int k, double v, const std::string &name) {
         const double x = knobX(k), y = knobY(k), r = kRadius, pi = 3.14159265358979;
         const double from = pi * 0.75, sweep = pi * 1.5, a = from + sweep * v;
         char s[16];
-        snprintf(s, sizeof(s), "CC %d", k + 1);
-        text(cr, x, y - r - 17, 12, s, FLAT_DIM);
+        if (name.empty()) {
+            snprintf(s, sizeof(s), "CC %d", k + 1);
+            text(cr, x, y - r - 17, 12, s, FLAT_DIM);
+        } else {
+            label(cr, x, y - r - 17, name);
+        }
         cairo_set_line_width(cr, 3);
         cairo_new_path(cr);
         cairo_arc(cr, x, y, r + 5, from, from + sweep);

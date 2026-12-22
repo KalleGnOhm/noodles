@@ -56,6 +56,8 @@ enum {
     SN_ARC_ENC = 10,  // n: ring 0-3, value: ticks turned (1024 to the turn)
     SN_ARC_KEY = 11,  // n: ring 0-3, value: 1 pushed, 0 let go
     SN_ARC_PLUG = 12, // as SN_GRID_PLUG
+    SN_PARAMS = 14,   // write the list of parameters for the knobs
+    SN_MAP = 15,      // n: knob 1-16, value: the parameter's number, 0: none
     SN_DROPPED = 13,  // a sample was dropped: load the one dropped/.last names
 };
 

@@ -201,6 +201,54 @@ class KnobView : public Steinberg::CPluginView, public Steinberg::IPlugViewConte
         return -1;
     }
 
+    static std::wstring wide(const std::string &s) {
+        int n = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, NULL, 0);
+        std::wstring w(n > 0 ? n - 1 : 0, L'\0');
+        if (n > 1) MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, &w[0], n);
+        for (size_t at = 0; (at = w.find(L'&', at)) != std::wstring::npos; at += 2) w.insert(at, 1, L'&');
+        return w;
+    }
+
+    // right click on a knob: which of the script's parameters it turns, in its groups
+    void knobMenu(int k) {
+        const UINT kNone = 100000;
+        letGo();
+        sn_params p;
+        const bool running = remote_.askParams(p);
+        HMENU menu = CreatePopupMenu(), group = NULL;
+        std::string in;
+        wchar_t title[32];
+        swprintf(title, 32, L"Knob %d  (CC %d)", k + 1, k + 1);
+        AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, title);
+        AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
+        for (size_t i = 0; i < p.list.size(); i++) {
+            const sn_param &q = p.list[i];
+            if (q.group != in) {
+                in = q.group;
+                group = in.empty() ? NULL : CreatePopupMenu();
+                if (group) AppendMenuW(menu, MF_POPUP, (UINT_PTR)group, wide(in).c_str());
+            }
+            std::wstring text = wide(q.name);
+            if (q.knob && q.knob != k + 1) text += L"\tknob " + std::to_wstring(q.knob);
+            AppendMenuW(group ? group : menu, MF_STRING | (q.knob == k + 1 ? MF_CHECKED : 0), i + 1, text.c_str());
+        }
+        if (p.list.empty()) {
+            AppendMenuW(menu, MF_STRING | MF_GRAYED, 0,
+                        running ? L"No script with parameters is loaded" : L"Noodles is not running");
+        }
+        if (!p.knob[k].empty()) {
+            AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
+            AppendMenuW(menu, MF_STRING, kNone, L"Remove");
+        }
+        POINT at;
+        GetCursorPos(&at);
+        const UINT picked = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, at.x, at.y, 0,
+                                           window_, NULL);
+        DestroyMenu(menu); // the groups with it
+        if (picked == kNone) remote_.assign(k, 0);
+        else if (picked && picked <= p.list.size()) remote_.assign(k, p.list[picked - 1].index);
+    }
+
     double value(int k) const { return controller_->getParamNormalized(first_ + k); }
 
     void set(Steinberg::Vst::ParamID id, double v) {
@@ -320,6 +368,10 @@ class KnobView : public Steinberg::CPluginView, public Steinberg::IPlugViewConte
             return 0;
         }
         case WM_RBUTTONDOWN:
+            if (knobAt(x, y) >= 0) {
+                knobMenu(knobAt(x, y));
+                return 0;
+            }
             if (remote_.onBuffer(px, py)) {
                 stepBuffer(-1);
             }

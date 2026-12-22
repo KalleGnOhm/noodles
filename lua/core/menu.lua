@@ -372,6 +372,95 @@ _norns.load_dropped = function()
   if empty or first then params:set(empty or first, _path.audio .. "dropped/" .. name) end
 end
 
+-- the DAW plugin's 16 knobs send CC 1-16 on channel 1. a right click on one gives it a
+-- parameter of the script: an ordinary PMAP, saved with the script. the list and the knobs'
+-- names go to a file the plugin reads (windows/vst3/knob_params.h)
+local own_params = math.huge -- the script's parameters come after this many of norns' own
+
+local function knob_port()
+  for _, d in pairs(midi.devices) do
+    if d.name == "virtual" then return d.port or 1 end
+  end
+  return 1
+end
+
+local function knob_of(id, port)
+  local m = norns.pmap.data[id]
+  if m and m.dev == port and m.ch == 1 and m.cc >= 1 and m.cc <= 16 then return m.cc end
+  return 0
+end
+
+_norns.knob_params = function()
+  local function plain(s) return (tostring(s or ""):gsub("[\t\r\n]", " ")) end
+  local port, out, names = knob_port(), {}, {}
+  local kinds = {[params.tNUMBER] = true, [params.tOPTION] = true, [params.tCONTROL] = true,
+                 [params.tTAPER] = true, [params.tBINARY] = true}
+  local group, left = "", 0
+  for i, p in ipairs(params.params) do
+    local inside = left > 0
+    if inside then left = left - 1 end
+    if p.t == params.tGROUP then
+      group, left = p.name, p.n
+    else
+      local id = params:get_id(i)
+      local knob = knob_of(id, port)
+      if knob > 0 then names[knob] = plain(p.name) end
+      if i > own_params and kinds[p.t] and params:visible(i) and params:get_allow_pmap(i) then
+        out[#out + 1] = table.concat({"P", i, knob, inside and plain(group) or "", plain(p.name)}, "\t")
+      end
+    end
+  end
+  for knob, name in pairs(names) do out[#out + 1] = table.concat({"N", knob, name}, "\t") end
+  local f = io.open(_path.data .. "noodles_params.txt", "w")
+  if not f then return end
+  f:write(table.concat(out, "\n"), "\n")
+  f:close()
+end
+
+-- index 0 takes the knob's parameter away
+_norns.knob_assign = function(knob, index)
+  local port = knob_port()
+  local taken = {}
+  for id in pairs(norns.pmap.data) do
+    if knob_of(id, port) == knob then taken[#taken + 1] = id end
+  end
+  for _, id in ipairs(taken) do norns.pmap.remove(id) end
+  local id = index > 0 and params:get_id(index)
+  if id then
+    local m = norns.pmap.data[id]
+    if not m then
+      norns.pmap.new(id)
+      m = norns.pmap.data[id]
+      local t = params:t(index)
+      if t == params.tNUMBER or t == params.tOPTION or t == params.tBINARY then
+        local r = params:get_range(index)
+        m.out_lo, m.out_hi = r[1], r[2]
+      end
+      m.dev, m.ch, m.cc = port, 1, knob
+    end
+    norns.pmap.assign(id, port, 1, knob)
+  end
+  if norns.state.script ~= "" then norns.pmap.write() else _norns.knob_params() end
+  if _menu.mode then _menu.redraw() end
+end
+
+if _norns.show_controller then -- Windows
+  hook.script_pre_init:register("noodles-knobs", function() own_params = params.count end)
+  hook.script_post_init:register("noodles-knobs", function() _norns.knob_params() end)
+  hook.script_post_cleanup:register("noodles-knobs", function() own_params = math.huge end)
+  hook.system_post_startup:register("noodles-knobs", function()
+    -- the list follows the PMAP however it changes
+    for _, name in ipairs{"read", "write"} do
+      local plain = norns.pmap[name]
+      norns.pmap[name] = function(...)
+        plain(...)
+        _norns.knob_params()
+      end
+    end
+    _norns.knob_params()
+  end)
+end
+
 _norns.midi_controller = function(name)
   -- the plugin's and module's "virtual" needs no port: it goes along with port 1 (core/midi.lua)
   for i = 1, 16 do

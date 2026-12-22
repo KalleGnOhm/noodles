@@ -948,6 +948,14 @@ static void handle_show(int kind, int n, int value) {
     } else if (kind == REMOTE + 13) { // SN_DROPPED
         run_lua("_norns.load_dropped()");
         return;
+    } else if (kind == REMOTE + 14) { // SN_PARAMS
+        run_lua("_norns.knob_params()");
+        return;
+    } else if (kind == REMOTE + 15) { // SN_MAP
+        char line[64];
+        snprintf(line, sizeof(line), "_norns.knob_assign(%d, %d)", n, value);
+        run_lua(line);
+        return;
     } else if (kind == REMOTE + 7) { // SN_NUDGE: as handle_key does
         post_enc_here(n + 10, value);
         skin.enc_ticks[n - 1] += value;
