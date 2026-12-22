@@ -8,6 +8,7 @@
 #include <cstring>
 
 #include "drop_sample.h"
+#include "knob_params.h"
 
 static bool held(const char *name) {
     HANDLE h = OpenMutexA(SYNCHRONIZE, FALSE, name);
@@ -110,3 +111,31 @@ std::string view_drop(const std::string &path) {
     if (sn_take_drop(sn_home(), from, note, sizeof(note))) view_send(SN_DROPPED, 0, 0);
     return note;
 }
+
+bool view_params(int channel, std::vector<ViewParam> &list, std::string names[16]) {
+    const std::wstring home = sn_home();
+    if (home.empty() || !view_running()) return false;
+    const uint64_t before = sn_params::written(home);
+    view_send(SN_PARAMS, channel, 0);
+    for (int i = 0; i < 50 && sn_params::written(home) == before; i++) Sleep(10);
+    Sleep(10); // all of it
+    sn_params p;
+    p.read(home);
+    list.clear();
+    for (const sn_param &q : p.list) list.push_back({q.index, q.knob, q.group, q.name});
+    for (int k = 0; k < 16; k++) names[k] = p.knob[k];
+    return true;
+}
+
+bool view_param_names(uint64_t *seen, std::string names[16]) {
+    const std::wstring home = sn_home();
+    const uint64_t at = sn_params::written(home);
+    if (at == *seen) return false;
+    sn_params p;
+    if (at && !p.read(home)) return false; // being written: next time
+    *seen = at;
+    for (int k = 0; k < 16; k++) names[k] = p.knob[k];
+    return true;
+}
+
+void view_assign(int knob, int param) { view_send(SN_MAP, knob, param); }

@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "device_skin.h"  // skin_state_t, SKIN_*
 #include "remote_protocol.h" // SN_*
@@ -25,3 +26,15 @@ void view_send(int kind, int n, int value);
 bool view_grid(sn_grid_t &g);
 // false: there is no arc to show
 bool view_arc(sn_arc_t &a);
+
+// a script parameter that a knob can turn (windows/vst3/knob_params.h)
+struct ViewParam {
+    int index, knob; // knob: 1-16 that has it, 0: none
+    std::string group, name;
+};
+// the knobs' parameters, fresh from norns: false if it is not running. names: one per knob
+bool view_params(int channel, std::vector<ViewParam> &list, std::string names[16]);
+// false: the names are as they were
+bool view_param_names(uint64_t *seen, std::string names[16]);
+// knob 1-16, param 0: none
+void view_assign(int knob, int param);

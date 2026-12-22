@@ -949,7 +949,9 @@ static void handle_show(int kind, int n, int value) {
         run_lua("_norns.load_dropped()");
         return;
     } else if (kind == REMOTE + 14) { // SN_PARAMS
-        run_lua("_norns.knob_params()");
+        char line[48];
+        snprintf(line, sizeof(line), "_norns.knob_params(%d)", n ? n : 1);
+        run_lua(line);
         return;
     } else if (kind == REMOTE + 15) { // SN_MAP
         char line[64];

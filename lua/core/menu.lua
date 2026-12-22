@@ -376,6 +376,7 @@ end
 -- parameter of the script: an ordinary PMAP, saved with the script. the list and the knobs'
 -- names go to a file the plugin reads (windows/vst3/knob_params.h)
 local own_params = math.huge -- the script's parameters come after this many of norns' own
+local knob_channel = 1       -- the Rack module's knobs can be set to another
 
 local function knob_port()
   for _, d in pairs(midi.devices) do
@@ -386,11 +387,12 @@ end
 
 local function knob_of(id, port)
   local m = norns.pmap.data[id]
-  if m and m.dev == port and m.ch == 1 and m.cc >= 1 and m.cc <= 16 then return m.cc end
+  if m and m.dev == port and m.ch == knob_channel and m.cc >= 1 and m.cc <= 16 then return m.cc end
   return 0
 end
 
-_norns.knob_params = function()
+_norns.knob_params = function(channel)
+  knob_channel = channel or knob_channel
   local function plain(s) return (tostring(s or ""):gsub("[\t\r\n]", " ")) end
   local port, out, names = knob_port(), {}, {}
   local kinds = {[params.tNUMBER] = true, [params.tOPTION] = true, [params.tCONTROL] = true,
@@ -436,9 +438,9 @@ _norns.knob_assign = function(knob, index)
         local r = params:get_range(index)
         m.out_lo, m.out_hi = r[1], r[2]
       end
-      m.dev, m.ch, m.cc = port, 1, knob
+      m.dev, m.ch, m.cc = port, knob_channel, knob
     end
-    norns.pmap.assign(id, port, 1, knob)
+    norns.pmap.assign(id, port, knob_channel, knob)
   end
   if norns.state.script ~= "" then norns.pmap.write() else _norns.knob_params() end
   if _menu.mode then _menu.redraw() end

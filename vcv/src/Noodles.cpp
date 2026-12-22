@@ -309,6 +309,13 @@ struct Labels : TransparentWidget {
     }
 };
 
+// for the CC expander's menu (cc.hpp): the channel of the module it touches
+int ccChannel(rack::engine::Module *knobs) {
+    for (rack::engine::Module *m : {knobs->leftExpander.module, knobs->rightExpander.module})
+        if (m && m->model == modelNoodles) return static_cast<Noodles *>(m)->channel + 1;
+    return 0;
+}
+
 struct NoodlesWidget : ModuleWidget {
     double retryAt = 0;
     NornsPanel *norns = NULL;
