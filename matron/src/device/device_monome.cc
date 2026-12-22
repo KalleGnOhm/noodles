@@ -15,6 +15,7 @@
 #include "device_monome.h"
 #ifdef _WIN32
 #include <string.h>
+#include "platform/windows/grid_mirror.h"
 #include "platform/windows/vgrid_win.h"
 #endif
 
@@ -34,6 +35,122 @@ static void dev_monome_handle_encoder_delta(const monome_event_t *e, void *p);
 static void dev_monome_handle_encoder_press(const monome_event_t *e, void *p);
 static void dev_monome_handle_encoder_lift(const monome_event_t *e, void *p);
 static void dev_monome_handle_tilt(const monome_event_t *e, void *p);
+
+#ifdef _WIN32
+//--- the real grid the software one mirrors (platform/windows/grid_mirror.h): the first one
+
+static pthread_mutex_t mirror_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct dev_monome *mirror_md;
+static void (*mirror_changed)(void *ctx);
+static int mirror_turn, mirror_intensity;
+static uint8_t mirror_level[16][16]; // as the grid lies
+
+static void mirror_notify(void) {
+    if (mirror_changed)
+        mirror_changed(NULL);
+}
+
+// the unrotated size; under mirror_lock
+static void mirror_shape(int *cols, int *rows) {
+    *cols = mirror_md->cols > mirror_md->rows ? mirror_md->cols : mirror_md->rows;
+    *rows = mirror_md->cols > mirror_md->rows ? mirror_md->rows : mirror_md->cols;
+}
+
+static void mirror_add(struct dev_monome *md) {
+    if (md->type != DEVICE_MONOME_TYPE_GRID || strcmp(md->dev.path, VGRID_WIN_PATH) == 0)
+        return;
+    pthread_mutex_lock(&mirror_lock);
+    const bool taken = mirror_md == NULL;
+    if (taken) {
+        mirror_md = md;
+        mirror_turn = 0;
+        mirror_intensity = 15;
+        memset(mirror_level, 0, sizeof(mirror_level));
+    }
+    pthread_mutex_unlock(&mirror_lock);
+    if (taken)
+        mirror_notify();
+}
+
+static void mirror_remove(struct dev_monome *md) {
+    pthread_mutex_lock(&mirror_lock);
+    const bool was = mirror_md == md;
+    if (was)
+        mirror_md = NULL;
+    pthread_mutex_unlock(&mirror_lock);
+    if (was)
+        mirror_notify();
+}
+
+// what has just been sent to the grid
+static void mirror_lights(struct dev_monome *md) {
+    pthread_mutex_lock(&mirror_lock);
+    const bool mine = mirror_md == md;
+    if (mine) {
+        int cols, rows;
+        mirror_shape(&cols, &rows);
+        for (int q = 0; q < md->quads; q++) {
+            for (int i = 0; i < 64; i++) {
+                int x = md->quad_xoff[q] + (i & 7), y = md->quad_yoff[q] + i / 8, px, py;
+                vgrid_win_turned(mirror_turn, cols, rows, x, y, &px, &py);
+                if (px >= 0 && px < 16 && py >= 0 && py < 16)
+                    mirror_level[py][px] = md->data[q][i];
+            }
+        }
+    }
+    pthread_mutex_unlock(&mirror_lock);
+    if (mine)
+        mirror_notify();
+}
+
+void grid_mirror_listen(void (*changed)(void *ctx)) {
+    mirror_changed = changed;
+}
+
+bool grid_mirror_read(int *cols, int *rows, uint8_t level[16][16], int *intensity) {
+    pthread_mutex_lock(&mirror_lock);
+    const bool there = mirror_md != NULL;
+    if (there) {
+        int c, r;
+        mirror_shape(&c, &r);
+        if (cols)
+            *cols = c;
+        if (rows)
+            *rows = r;
+        if (level)
+            memcpy(level, mirror_level, sizeof(mirror_level));
+        if (intensity)
+            *intensity = mirror_intensity;
+    }
+    pthread_mutex_unlock(&mirror_lock);
+    return there;
+}
+
+void grid_mirror_key(int x, int y, int down) {
+    pthread_mutex_lock(&mirror_lock);
+    if (mirror_md) {
+        int cols, rows;
+        mirror_shape(&cols, &rows);
+        // the key the script knows this one as
+        const int w = mirror_turn & 1 ? rows : cols, h = mirror_turn & 1 ? cols : rows;
+        for (int ly = 0; ly < h; ly++) {
+            for (int lx = 0; lx < w; lx++) {
+                int px, py;
+                vgrid_win_turned(mirror_turn, cols, rows, lx, ly, &px, &py);
+                if (px != x || py != y)
+                    continue;
+                union event_data *ev = event_data_new(EVENT_GRID_KEY);
+                ev->grid_key.id = mirror_md->dev.id;
+                ev->grid_key.x = lx;
+                ev->grid_key.y = ly;
+                ev->grid_key.state = down;
+                event_post(ev);
+            }
+        }
+    }
+    pthread_mutex_unlock(&mirror_lock);
+}
+#endif
 
 //-------------------------
 //--- monome device class
@@ -93,6 +210,9 @@ int dev_monome_init(void *self) {
 
     base->start = &dev_monome_start;
     base->deinit = &dev_monome_deinit;
+#ifdef _WIN32
+    mirror_add(md);
+#endif
 
     return 0;
 }
@@ -127,6 +247,11 @@ void dev_monome_set_rotation(struct dev_monome *md, uint8_t rotation) {
     if (strcmp(md->dev.path, VGRID_WIN_PATH) == 0) {
         vgrid_win_set_rotation(rotation);
     }
+    pthread_mutex_lock(&mirror_lock);
+    if (md == mirror_md) {
+        mirror_turn = rotation & 3;
+    }
+    pthread_mutex_unlock(&mirror_lock);
 #endif
 }
 
@@ -193,6 +318,9 @@ void dev_monome_refresh(struct dev_monome *md) {
             md->dirty[quad] = false;
         }
     }
+#ifdef _WIN32
+    mirror_lights(md);
+#endif
 }
 
 // intensity
@@ -203,6 +331,15 @@ void dev_monome_intensity(struct dev_monome *md, uint8_t i) {
         monome_led_ring_intensity(md->m, i);
     else
         monome_led_intensity(md->m, i);
+#ifdef _WIN32
+    pthread_mutex_lock(&mirror_lock);
+    const bool mine = md == mirror_md;
+    if (mine)
+        mirror_intensity = i;
+    pthread_mutex_unlock(&mirror_lock);
+    if (mine)
+        mirror_notify();
+#endif
 }
 
 //--------------------
@@ -279,6 +416,9 @@ void *dev_monome_start(void *md) {
 
 void dev_monome_deinit(void *self) {
     struct dev_monome *md = (struct dev_monome *)self;
+#ifdef _WIN32
+    mirror_remove(md);
+#endif
     monome_close(md->m); // libmonome frees the monome_t pointer
     md->m = NULL;
 }

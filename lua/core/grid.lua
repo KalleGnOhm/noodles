@@ -196,6 +196,7 @@ _norns.grid.add = function(id, serial, name, dev)
   Grid.devices[id] = g
   -- macOS: a real device takes a slot that a closed virtual one holds (core/vport.lua)
   vport.promote_hardware(Grid.vports, Grid.devices)
+  vport.fill_with_virtual(Grid.vports, Grid.devices)
   Grid.update_devices()
   if Grid.add ~= nil then Grid.add(g) end
 end
@@ -212,6 +213,8 @@ _norns.grid.remove = function(id)
     end
   end
   Grid.devices[id] = nil
+  vport.promote_hardware(Grid.vports, Grid.devices)
+  vport.fill_with_virtual(Grid.vports, Grid.devices)
   Grid.update_devices()
 end
 

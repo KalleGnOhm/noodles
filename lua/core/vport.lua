@@ -41,6 +41,34 @@ function vport.is_virtual_name(name)
   return false
 end
 
+-- the other way round, for the grid: a slot whose real grid is unplugged goes to a connected
+-- virtual one in a later slot (or in none), so that the software grid works on its own. the
+-- two names change places; promote_hardware changes them back
+function vport.fill_with_virtual(vports, devices)
+  local connected = {}
+  for _, device in pairs(devices) do
+    connected[device.name] = true
+  end
+  for i = 1, #vports do
+    local held = vports[i].name
+    if held ~= "none" and not vport.is_virtual_name(held) and not connected[held] then
+      for _, device in pairs(devices) do
+        if vport.is_virtual_name(device.name) then
+          local j
+          for k = 1, #vports do
+            if vports[k].name == device.name then j = k break end
+          end
+          if j == nil or j > i then
+            vports[i].name = device.name
+            if j then vports[j].name = held end
+            break
+          end
+        end
+      end
+    end
+  end
+end
+
 function vport.promote_hardware(vports, devices)
   local connected = {}
   for _, device in pairs(devices) do

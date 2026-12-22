@@ -19,6 +19,7 @@
 #include "event_types.h"
 #include "events.h"
 #include "jack_client.h"
+#include "grid_mirror.h"
 #include "remote_win.h"
 #include "settings_win.h"
 #include <string>
@@ -157,6 +158,8 @@ static uint8_t grid_held[VGRID_MAX][VGRID_MAX];
 static int grid_size;                            // 1-3: 64, 128, 256 (vgrid_sizes); 0 = not read yet
 static int grid_cols, grid_rows;                 // of the plugged device, unturned
 static bool grid_rack;                           // the module "Noodles Grid" wants one
+static bool grid_mirroring;                      // a real grid is in: this is its mirror
+static int grid_own_size;                        // the window's size choice meanwhile
 static int grid_mouse_c = -1, grid_mouse_r = -1; // key held by the left button
 static int grid_turn;                            // the rotation the window is drawn for
 // TURN: quarter turns added by hand, for scripts that draw sideways for a grid held upright
@@ -177,12 +180,23 @@ static void grid_changed(void *) {
 
 // for the Rack module, as the device has them
 static void publish_grid(void) {
-    if (!vgrid) return;
     uint8_t level[VGRID_MAX][VGRID_MAX];
-    int intensity;
-    vgrid_levels(vgrid, level, &intensity);
+    int cols = grid_cols, rows = grid_rows, intensity;
+    if (grid_mirroring) {
+        if (!grid_mirror_read(&cols, &rows, level, &intensity)) return;
+    } else if (vgrid) {
+        vgrid_levels(vgrid, level, &intensity);
+    } else {
+        return;
+    }
     static_assert(sizeof(level) == 256, "the module expects 16 x 16");
-    remote_grid(grid_cols, grid_rows, &level[0][0], intensity);
+    remote_grid(cols, rows, &level[0][0], intensity);
+}
+
+// a key of the grid as it lies, unturned
+static void grid_device_key(int x, int y, int down) {
+    if (grid_mirroring) grid_mirror_key(x, y, down);
+    else if (vgrid) vgrid_key(vgrid, x, y, down);
 }
 
 // the size as the script sees it: rows and columns change places on a quarter turn
@@ -195,12 +209,13 @@ static void grid_shape(int *cols, int *rows) {
 static void grid_send(int c, int r, int down) {
     int x, y;
     vgrid_win_turned(grid_turn, vgrid_sizes[grid_size][0], vgrid_sizes[grid_size][1], c, r, &x, &y);
-    vgrid_key(vgrid, x, y, down);
+    grid_device_key(x, y, down);
 }
 
 // the script turned the grid: let go of what is held and stand the window the same way
 static void grid_follow_turn(void) {
-    int turn = (vgrid_win_rotation() + grid_user_turn) & 3;
+    // a mirror lies as the real grid does; only TURN turns it
+    int turn = ((grid_mirroring ? 0 : vgrid_win_rotation()) + grid_user_turn) & 3;
     if (turn == grid_turn) return;
     for (int r = 0; r < VGRID_MAX; r++) {
         for (int c = 0; c < VGRID_MAX; c++) {
@@ -246,7 +261,7 @@ static void grid_follow_turn(void) {
 static void grid_redraw(void) {
     SDL_AtomicSet(&grid_pending, 0);
     publish_grid();
-    if (!grid_window || !vgrid) return;
+    if (!grid_window || (!vgrid && !grid_mirroring)) return;
     grid_follow_turn();
     SDL_Surface *dst = SDL_GetWindowSurface(grid_window);
     if (!dst) return;
@@ -263,7 +278,11 @@ static void grid_redraw(void) {
     vgrid_skin_geom(dst->w, dst->h, cols, rows, &grid_geom);
     uint8_t device[VGRID_MAX][VGRID_MAX], level[VGRID_MAX][VGRID_MAX] = {};
     int intensity;
-    vgrid_levels(vgrid, device, &intensity);
+    if (grid_mirroring) {
+        if (!grid_mirror_read(NULL, NULL, device, &intensity)) return;
+    } else {
+        vgrid_levels(vgrid, device, &intensity);
+    }
     for (int r = 0; r < rows; r++) {
         for (int c = 0; c < cols; c++) {
             int x, y;
@@ -334,14 +353,54 @@ static void plug_grid(int cols, int rows) {
     grid_changed(NULL);
 }
 
-static void close_grid(void) {
-    if (!grid_window) return;
-    if (!grid_rack) unplug_grid();
-    SDL_DestroyWindow(grid_window);
-    grid_window = NULL;
+static void release_grid_keys(void) {
+    for (int r = 0; r < VGRID_MAX; r++) {
+        for (int k = 0; k < VGRID_MAX; k++) {
+            if (grid_held[r][k]) grid_send(k, r, 0);
+        }
+    }
     memset(grid_held, 0, sizeof(grid_held));
     grid_mouse_c = grid_mouse_r = -1;
+}
+
+// which grid the window and the module show: the real one's mirror if one is plugged in,
+// else a virtual one of their own
+static void grid_sync(void) {
+    int cols = 0, rows = 0;
+    const bool wanted = grid_window || grid_rack;
+    const bool real = wanted && grid_mirror_read(&cols, &rows, NULL, NULL);
+    if (real != grid_mirroring) {
+        release_grid_keys();
+        grid_mirroring = real;
+        if (real) {
+            unplug_grid();
+            vgrid_win_set_rotation(0);
+            grid_own_size = grid_size;
+        } else {
+            grid_size = grid_own_size;
+            remote_grid(0, 0, NULL, 0);
+        }
+    }
+    if (real) {
+        // the window takes the real grid's size
+        if (grid_window) grid_size = cols * rows > 128 ? 3 : cols * rows > 64 ? 2 : 1;
+    } else if (!wanted) {
+        unplug_grid();
+    } else if (grid_window) {
+        plug_grid(vgrid_sizes[grid_size][0], vgrid_sizes[grid_size][1]);
+    } else if (!vgrid) {
+        plug_grid(16, 8); // alone, the module's is a 128
+    }
+}
+
+static void close_grid(void) {
+    if (!grid_window) return;
+    release_grid_keys();
+    if (grid_mirroring) grid_size = grid_own_size;
+    SDL_DestroyWindow(grid_window);
+    grid_window = NULL;
     skin.grid_open = 0;
+    grid_sync();
 }
 
 static void open_grid(void) {
@@ -375,8 +434,9 @@ static void open_grid(void) {
         grid_user_turn = turn & 3;
     }
     grid_turn = 0;
-    plug_grid(cols, rows);
+    grid_own_size = grid_size;
     skin.grid_open = 1;
+    grid_sync();
     grid_redraw();
 }
 
@@ -406,6 +466,7 @@ static void grid_button(const SDL_MouseButtonEvent *b) {
             return;
         }
         int size = vgrid_skin_hit_size(&grid_geom, b->x, b->y);
+        if (size && grid_mirroring) return; // it is as big as the real one
         if (size) {
             // unplugged and plugged in again at that size
             if (size != grid_size) {
@@ -458,6 +519,7 @@ static void grid_motion(const SDL_MouseMotionEvent *m) {
 // the events that belong to the grid window; false: not one of them
 static bool grid_handle(const SDL_Event &ev) {
     if (ev.type == grid_event) {
+        grid_sync();
         grid_redraw();
         return true;
     }
@@ -739,13 +801,14 @@ static void handle_show(int kind, int n, int value) {
         return;
     } else if (kind == REMOTE + 8) { // SN_GRID_KEY
         const int x = n & 15, y = n >> 4;
-        if (vgrid && x < grid_cols && y < grid_rows) vgrid_key(vgrid, x, y, value != 0);
+        int cols = grid_cols, rows = grid_rows;
+        if (grid_mirroring) grid_mirror_read(&cols, &rows, NULL, NULL);
+        if (x < cols && y < rows) grid_device_key(x, y, value != 0);
         return;
     } else if (kind == REMOTE + 9) { // SN_GRID_PLUG
         grid_rack = value != 0;
-        // a window's grid keeps its own size; alone, the module's is a 128
-        if (grid_rack && !vgrid) plug_grid(16, 8);
-        else if (!grid_rack && !grid_window) unplug_grid();
+        grid_sync();
+        grid_changed(NULL); // show it straight away
         return;
     } else if (kind == REMOTE + 10) { // SN_ARC_ENC
         vpanes_arc_turn(n, value);
@@ -804,6 +867,7 @@ void sdl_bridge_init(void) {
     frame_event = create_event + 1;
     show_event = create_event + 2;
     vpanes_init();
+    grid_mirror_listen(grid_changed);
     remote_init(remote_control);
 }
 
