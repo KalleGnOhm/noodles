@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 
 #include "device_skin.h"  // skin_state_t, SKIN_*
 #include "remote_protocol.h" // SN_*
@@ -13,6 +14,8 @@ struct NornsView {
 };
 
 bool view_running();
+// an audio file for norns (UTF-8 path); returns what to tell
+std::string view_drop(const std::string &path);
 // start Noodles, unless it runs or is on its way
 void view_launch();
 // false: Noodles is not running. fills v when there is something newer than *frame

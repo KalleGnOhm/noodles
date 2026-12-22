@@ -12,6 +12,9 @@
 #include <vector>
 
 struct NornsPanel : rack::widget::OpaqueWidget {
+    std::string note; // about a file dropped on the module
+    double noteUntil = 0;
+
     static constexpr float SCREEN_X = 6, SCREEN_Y = 42, SCREEN_W = 76, SCREEN_H = 40;
     static const int BIG = 3;
     std::vector<uint8_t> big;
@@ -390,6 +393,18 @@ struct NornsPanel : rack::widget::OpaqueWidget {
                       "Noodles is not running");
                 words(args.vg, p.plus(d.div(2)).plus(Vec(0, 8)), 12, nvgRGB(0x9a, 0x9d, 0xa3), "click here to start it");
             }
+        }
+        if (layer == 1 && rack::system::getTime() < noteUntil) {
+            // about a dropped file, over the screen's lower edge
+            const Vec p = mm2px(Vec(SCREEN_X, SCREEN_Y)), d = mm2px(Vec(SCREEN_W, SCREEN_H));
+            nvgBeginPath(args.vg);
+            nvgRect(args.vg, p.x, p.y + d.y - 18, d.x, 18);
+            nvgFillColor(args.vg, nvgRGB(0x1d, 0x1e, 0x21));
+            nvgFill(args.vg);
+            nvgSave(args.vg);
+            nvgScissor(args.vg, p.x, p.y + d.y - 18, d.x, 18);
+            words(args.vg, Vec(p.x + d.x / 2, p.y + d.y - 9), 9, nvgRGB(0xf2, 0xf3, 0xf5), note.c_str());
+            nvgRestore(args.vg);
         }
         OpaqueWidget::drawLayer(args, layer);
     }

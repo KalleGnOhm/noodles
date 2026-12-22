@@ -314,6 +314,16 @@ struct NoodlesWidget : ModuleWidget {
     NornsPanel *norns = NULL;
 
     // the computer keys, while the mouse is over the module (Backspace then is K2, not delete)
+    // audio files dropped on the module go to norns
+    void onPathDrop(const PathDropEvent &e) override {
+        if (!module || !norns) return;
+        for (const std::string &path : e.paths) {
+            norns->note = view_drop(path);
+            norns->noteUntil = rack::system::getTime() + 4;
+        }
+        e.consume(this);
+    }
+
     void onHoverKey(const HoverKeyEvent &e) override {
         if (norns && norns->type(e.key, e.action, e.mods)) {
             e.consume(this);

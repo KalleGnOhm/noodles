@@ -22,6 +22,7 @@
 #include "grid_mirror.h"
 #include "hw_norns.h"
 #include "remote_win.h"
+#include "../../../../windows/vst3/drop_sample.h"
 #include "send_win.h"
 #include "settings_win.h"
 #include <string>
@@ -840,6 +841,32 @@ static void show_hw(int now, bool failed) {
     }
 }
 
+//--- audio files dropped on the window: copied to dust/audio/dropped, where scripts find them
+
+static Uint32 note_event;
+static char drop_note[160];
+static int note_count; // only the newest note's timer takes it away
+
+static Uint32 note_over(Uint32, void *which) {
+    SDL_Event ev;
+    SDL_zero(ev);
+    ev.type = note_event;
+    ev.user.data1 = which;
+    SDL_PushEvent(&ev);
+    return 0;
+}
+
+static void take_drop(const char *path) {
+    int n = MultiByteToWideChar(CP_UTF8, 0, path, -1, NULL, 0);
+    std::wstring from(n > 0 ? n - 1 : 0, L'\0');
+    if (n > 1) MultiByteToWideChar(CP_UTF8, 0, path, -1, &from[0], n);
+    const wchar_t *home = _wgetenv(L"HOME");
+    if (sn_take_drop(home ? home : L".", from, drop_note, sizeof(drop_note))) run_lua("_norns.load_dropped()");
+    skin.toast = drop_note;
+    SDL_AddTimer(4000, note_over, (void *)(intptr_t)++note_count);
+    redraw();
+}
+
 // kinds above this are the plugin's clicks (SN_*), brought to the window thread
 static const int REMOTE = 100;
 
@@ -877,6 +904,9 @@ static void handle_show(int kind, int n, int value) {
         return;
     } else if (kind == REMOTE + 12) { // SN_ARC_PLUG
         vpanes_arc_rack(value != 0);
+        return;
+    } else if (kind == REMOTE + 13) { // SN_DROPPED
+        run_lua("_norns.load_dropped()");
         return;
     } else if (kind == REMOTE + 7) { // SN_NUDGE: as handle_key does
         post_enc_here(n + 10, value);
@@ -921,7 +951,9 @@ void sdl_bridge_init(void) {
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
     if (SDL_Init(SDL_INIT_VIDEO) != 0) fprintf(stderr, "window: SDL_Init failed: %s\n", SDL_GetError());
-    create_event = SDL_RegisterEvents(5);
+    create_event = SDL_RegisterEvents(6);
+    note_event = create_event + 5;
+    SDL_InitSubSystem(SDL_INIT_TIMER);
     hw_event = create_event + 4;
     hw_listen(hw_changed);
     grid_event = create_event + 3;
@@ -948,7 +980,12 @@ void sdl_bridge_run(void) {
         }
         // with the grid open, closing the norns window is not yet SDL_QUIT
         if (ev.type == SDL_WINDOWEVENT && ev.window.event == SDL_WINDOWEVENT_CLOSE) return;
-        if (ev.type == hw_event) {
+        if (ev.type == SDL_DROPFILE) {
+            take_drop(ev.drop.file);
+            SDL_free(ev.drop.file);
+        } else if (ev.type == note_event) {
+            if ((intptr_t)ev.user.data1 == note_count) show_hw(hw_state(), false); // back to what it says
+        } else if (ev.type == hw_event) {
             show_hw(ev.user.code, ev.user.data1 != NULL);
         } else if (ev.type == create_event) {
             int w, h;

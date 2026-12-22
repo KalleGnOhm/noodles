@@ -353,6 +353,25 @@ _norns.send_loaded_script = function()
   _norns.send_script(folder)
 end
 
+-- a file dropped on Noodles (windows/vst3/drop_sample.h) goes into the running script, if it
+-- has a parameter for a file: the first one still empty, else the first
+_norns.load_dropped = function()
+  local f = io.open(_path.audio .. "dropped/.last")
+  if not f then return end
+  local name = f:read("*l")
+  f:close()
+  if not name or name == "" or norns.state.script == "" then return end
+  local first, empty
+  for i, p in ipairs(params.params) do
+    if p.t == params.tFILE then
+      first = first or i
+      local v = p:get()
+      if not empty and (v == nil or v == "" or v == "-" or v == _path.audio) then empty = i end
+    end
+  end
+  if empty or first then params:set(empty or first, _path.audio .. "dropped/" .. name) end
+end
+
 _norns.midi_controller = function(name)
   -- the plugin's and module's "virtual" needs no port: it goes along with port 1 (core/midi.lua)
   for i = 1, 16 do

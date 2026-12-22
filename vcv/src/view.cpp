@@ -7,6 +7,8 @@
 
 #include <cstring>
 
+#include "drop_sample.h"
+
 static bool held(const char *name) {
     HANDLE h = OpenMutexA(SYNCHRONIZE, FALSE, name);
     if (h) CloseHandle(h);
@@ -98,4 +100,13 @@ bool view_arc(sn_arc_t &a) {
     }
     CloseHandle(map);
     return s != NULL && a.plugged;
+}
+
+std::string view_drop(const std::string &path) {
+    int n = MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, NULL, 0);
+    std::wstring from(n > 0 ? n - 1 : 0, L'\0');
+    if (n > 1) MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, &from[0], n);
+    char note[160];
+    if (sn_take_drop(sn_home(), from, note, sizeof(note))) view_send(SN_DROPPED, 0, 0);
+    return note;
 }

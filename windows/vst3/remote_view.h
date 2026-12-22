@@ -12,6 +12,7 @@
 #include <cstring>
 
 #include "device_skin.h"
+#include "drop_sample.h"
 #include "remote_protocol.h"
 #include "skin_theme.h"
 
@@ -61,8 +62,17 @@ class RemoteView {
         ShellExecuteA(NULL, "open", path, NULL, NULL, SW_SHOWMINNOACTIVE);
     }
 
+    // an audio file dropped on the window
+    void drop(const wchar_t *path) {
+        if (sn_take_drop(sn_home(), path, note_, sizeof(note_))) send(SN_DROPPED, 0, 0);
+        noteAt_ = GetTickCount();
+        noted_ = true;
+        baseDrawn_ = false;
+    }
+
     // something new to draw since the last paint
     bool changed() {
+        if (noted_ && GetTickCount() - noteAt_ >= 4000) return true; // the note goes
         uint32_t frame = 0;
         with_screen([&](const sn_screen_t *s) { frame = s->frame; });
         return frame != drawn_ || running() != wasRunning_;
@@ -92,6 +102,8 @@ class RemoteView {
             });
         }
         st.hover = SKIN_NONE;
+        noted_ = noted_ && GetTickCount() - noteAt_ < 4000;
+        if (noted_) st.toast = note_;
 
         // drawing all of it takes tens of ms, so what has not changed is kept: the norns part
         // without its screen, and the knobs, each redrawn only when turned
@@ -253,6 +265,10 @@ class RemoteView {
     }
 
   private:
+    char note_[160] = {};
+    DWORD noteAt_ = 0;
+    bool noted_ = false;
+
     void forget() {
         if (base_) cairo_surface_destroy(base_);
         if (strip_) cairo_surface_destroy(strip_);

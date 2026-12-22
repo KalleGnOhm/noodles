@@ -2,7 +2,9 @@
 #include <windows.h>
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <wchar.h>
 
 #include "../../../../windows/vst3/remote_protocol.h"
 #include "remote_win.h"
@@ -17,7 +19,7 @@ static DWORD WINAPI listen_thread(LPVOID arg) {
     for (;;) {
         sn_control_t c;
         int got = recv(s, (char *)&c, sizeof(c), 0);
-        if (got == (int)sizeof(c) && c.kind >= SN_KEY && c.kind <= SN_ARC_PLUG) {
+        if (got == (int)sizeof(c) && c.kind >= SN_KEY && c.kind <= SN_DROPPED) {
             if ((c.kind == SN_KEY || c.kind == SN_ENC || c.kind == SN_NUDGE) && (c.n < 1 || c.n > 3)) continue;
             on_control(c.kind, c.n, c.value);
         }
@@ -36,6 +38,14 @@ void remote_init(void (*control)(int kind, int n, int value)) {
 
     HANDLE amap = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, sizeof(sn_arc_t), SN_ARC_NAME);
     if (amap) arc = (sn_arc_t *)MapViewOfFile(amap, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(sn_arc_t));
+
+    HANDLE hmap = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0,
+                                     SN_HOME_CHARS * sizeof(wchar_t), SN_HOME_NAME);
+    const wchar_t *home = _wgetenv(L"HOME");
+    if (hmap && home) {
+        wchar_t *to = (wchar_t *)MapViewOfFile(hmap, FILE_MAP_ALL_ACCESS, 0, 0, SN_HOME_CHARS * sizeof(wchar_t));
+        if (to) wcsncpy(to, home, SN_HOME_CHARS - 1);
+    }
 
     WSADATA wsa;
     WSAStartup(MAKEWORD(2, 2), &wsa);

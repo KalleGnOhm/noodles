@@ -39,6 +39,10 @@ typedef struct {
     uint8_t level[4][64];        // [ring][led], 0-15, led 0 at the top, clockwise
 } sn_arc_t;
 
+// the running norns' home folder (wide characters), for files dropped on the plugin or module
+#define SN_HOME_NAME "Local\\NoodlesHome"
+#define SN_HOME_CHARS 1024
+
 enum {
     SN_KEY = 1,    // n: 1-3, value: 1 down, 0 up
     SN_ENC = 2,    // n: 1-3, value: steps
@@ -52,6 +56,7 @@ enum {
     SN_ARC_ENC = 10,  // n: ring 0-3, value: ticks turned (1024 to the turn)
     SN_ARC_KEY = 11,  // n: ring 0-3, value: 1 pushed, 0 let go
     SN_ARC_PLUG = 12, // as SN_GRID_PLUG
+    SN_DROPPED = 13,  // a sample was dropped: load the one dropped/.last names
 };
 
 // the computer keys of the norns window (window_keys.c), for the plugin and the module.

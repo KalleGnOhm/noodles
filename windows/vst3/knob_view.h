@@ -12,6 +12,10 @@
 #include <winsock2.h>
 #include <windows.h>
 #include <windowsx.h>
+#include <shellapi.h>
+#include <ole2.h>
+
+#include <functional>
 
 #include "public.sdk/source/common/pluginview.h"
 #include "public.sdk/source/vst/vsteditcontroller.h"
@@ -19,6 +23,59 @@
 
 #include "bridge_protocol.h"
 #include "remote_view.h"
+
+// takes files dragged onto the plugin's window
+class FileDrop : public IDropTarget {
+  public:
+    explicit FileDrop(std::function<void(const wchar_t *)> take) : take_(std::move(take)) {}
+
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void **out) override {
+        if (iid == IID_IUnknown || iid == IID_IDropTarget) {
+            *out = this;
+            AddRef();
+            return S_OK;
+        }
+        *out = NULL;
+        return E_NOINTERFACE;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return InterlockedIncrement(&refs_); }
+    ULONG STDMETHODCALLTYPE Release() override {
+        const ULONG left = InterlockedDecrement(&refs_);
+        if (!left) delete this;
+        return left;
+    }
+    HRESULT STDMETHODCALLTYPE DragEnter(IDataObject *data, DWORD, POINTL, DWORD *effect) override {
+        FORMATETC files = {CF_HDROP, NULL, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
+        files_ = data->QueryGetData(&files) == S_OK;
+        *effect = files_ ? DROPEFFECT_COPY : DROPEFFECT_NONE;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE DragOver(DWORD, POINTL, DWORD *effect) override {
+        *effect = files_ ? DROPEFFECT_COPY : DROPEFFECT_NONE;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE DragLeave() override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE Drop(IDataObject *data, DWORD, POINTL, DWORD *effect) override {
+        FORMATETC files = {CF_HDROP, NULL, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
+        STGMEDIUM got = {};
+        *effect = DROPEFFECT_NONE;
+        if (data->GetData(&files, &got) != S_OK) return S_OK;
+        const HDROP list = (HDROP)got.hGlobal;
+        const UINT n = DragQueryFileW(list, 0xffffffff, NULL, 0);
+        for (UINT i = 0; i < n; i++) {
+            wchar_t path[1024];
+            if (DragQueryFileW(list, i, path, 1024)) take_(path);
+        }
+        ReleaseStgMedium(&got);
+        *effect = DROPEFFECT_COPY;
+        return S_OK;
+    }
+
+  private:
+    std::function<void(const wchar_t *)> take_;
+    LONG refs_ = 1;
+    bool files_ = false;
+};
 
 class KnobView : public Steinberg::CPluginView, public Steinberg::IPlugViewContentScaleSupport {
   public:
@@ -51,6 +108,12 @@ class KnobView : public Steinberg::CPluginView, public Steinberg::IPlugViewConte
         if (window_) {
             SetTimer(window_, 1, 16, NULL); // follows automation and the norns screen
             RemoteView::launch();
+            ole_ = SUCCEEDED(OleInitialize(NULL));
+            drop_ = new FileDrop([this](const wchar_t *path) {
+                remote_.drop(path);
+                InvalidateRect(window_, NULL, FALSE);
+            });
+            RegisterDragDrop(window_, drop_);
         }
     }
 
@@ -102,6 +165,11 @@ class KnobView : public Steinberg::CPluginView, public Steinberg::IPlugViewConte
             letGo();
             remote_.release();
             remote_.releaseKeys();
+            RevokeDragDrop(window_);
+            if (drop_) drop_->Release();
+            drop_ = NULL;
+            if (ole_) OleUninitialize();
+            ole_ = false;
             DestroyWindow(window_);
             window_ = NULL;
             UnregisterClassA(kClass, module()); // fails while another view is open, as it should
@@ -310,6 +378,8 @@ class KnobView : public Steinberg::CPluginView, public Steinberg::IPlugViewConte
     Steinberg::Vst::EditController *controller_;
     const Steinberg::Vst::ParamID buffer_, first_;
     HWND window_ = NULL;
+    FileDrop *drop_ = NULL;
+    bool ole_ = false;
     float scale_ = 1.f, lastY_ = 0;
     double at_ = 0, drawn_ = -1;
     int dragging_ = -1;
