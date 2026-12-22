@@ -115,7 +115,7 @@ bool save(const std::wstring &path, const Settings &s) {
 
 } // namespace
 
-bool settings_menu(HWND owner, std::string *controller) {
+bool settings_menu(HWND owner, std::string *controller, bool *send) {
     const wchar_t *env = _wgetenv(L"NOODLES_SETTINGS");
     if (!env || !*env) {
         MessageBoxW(owner, L"Start Noodles with the Noodles.exe in the project folder to change the soundcard here.", L"Noodles",
@@ -161,6 +161,8 @@ bool settings_menu(HWND owner, std::string *controller) {
         AppendMenuW(midi, MF_STRING | (inputs[i] == now ? MF_CHECKED : 0), 400 + i, wide(label).c_str());
     }
 
+    AppendMenuW(menu, MF_STRING, 500, L"Send this script to norns...");
+    AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
     AppendMenuW(menu, MF_POPUP, (UINT_PTR)midi, L"MIDI controller");
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
     AppendMenuW(menu, MF_POPUP, (UINT_PTR)device, L"Soundcard");
@@ -173,6 +175,10 @@ bool settings_menu(HWND owner, std::string *controller) {
     int picked = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY, at.x, at.y, 0, owner, NULL);
     DestroyMenu(menu);
 
+    if (picked == 500) {
+        *send = true;
+        return false;
+    }
     if (picked >= 400 && picked < 400 + (int)inputs.size()) {
         *controller = inputs[picked - 400];
         return false;

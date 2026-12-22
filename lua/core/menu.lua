@@ -343,6 +343,16 @@ end
 -- 1-4: menu page (clicking the page that is up goes back to the script), 5: the manual of
 -- Verdandi (the macOS app), 6: the next audio input (MIC > SYS > OFF)
 -- Windows, SETUP > MIDI controller: the device goes to port 1, which most scripts listen to
+-- SETUP > "send this script to norns" (Windows): the loaded script's folder under dust/code
+_norns.send_loaded_script = function()
+  local path = norns.state.script or ""
+  local folder = ""
+  if path:sub(1, #_path.code) == _path.code then
+    folder = path:sub(#_path.code + 1):match("^([^/]+)/") or ""
+  end
+  _norns.send_script(folder)
+end
+
 _norns.midi_controller = function(name)
   -- the plugin's and module's "virtual" needs no port: it goes along with port 1 (core/midi.lua)
   for i = 1, 16 do

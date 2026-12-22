@@ -58,6 +58,7 @@
 #include "platform/macos/sdl_bridge.h"
 #elif defined(_WIN32)
 extern "C" void settings_controller_now(const char *name); // platform/windows/settings_win.cc
+#include "platform/windows/send_win.h"
 #include "platform/macos/sdl_bridge.h"
 #endif
 
@@ -694,6 +695,11 @@ void w_init(void) {
     lua_register_norns("show_control", &_show_control);
 #endif
 #ifdef _WIN32
+    lua_register_norns("send_script", [](lua_State *l) -> int {
+        send_script(luaL_checkstring(l, 1));
+        lua_settop(l, 0);
+        return 0;
+    });
     lua_register_norns("show_controller", [](lua_State *l) -> int {
         settings_controller_now(luaL_checkstring(l, 1));
         return 0;

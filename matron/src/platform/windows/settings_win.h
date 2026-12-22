@@ -7,8 +7,9 @@
 #include <string>
 
 // true: something was chosen and saved, Noodles has to close so that it starts again.
-// *controller is the MIDI device picked for port 1, which needs no restart
-bool settings_menu(HWND owner, std::string *controller);
+// *controller is the MIDI device picked for port 1, which needs no restart; *send is set when
+// "send this script to norns" was picked
+bool settings_menu(HWND owner, std::string *controller, bool *send);
 
 // the device on MIDI port 1 (lua/core/midi.lua), to tick it in the menu
 extern "C" void settings_controller_now(const char *name);
