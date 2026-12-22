@@ -21,6 +21,9 @@ unsigned turn = 0; // counts the switchings on: a thread of an older one gives u
 bool held[4];
 void (*listener)(int state, bool failed);
 void (*painter)(const unsigned char *level);
+void (*lister)(const char *text);
+std::string knobs[16]; // under lock: what each has yet to send
+const DWORD KNOBS_MS = 15;
 
 // the screen is asked for, not pushed, so it stops when Noodles does. it is printed only when it
 // has changed, a character per pixel: '0' + its level
@@ -95,16 +98,38 @@ void pictures(std::string &got) {
     }
 }
 
+// hands on the parameter list, once all of it is here
+void lists(std::string &got) {
+    static const char mark[] = "NOODLESP:";
+    for (;;) {
+        const size_t at = got.find(mark);
+        if (at == std::string::npos) {
+            if (got.size() > sizeof(mark)) got.erase(0, got.size() - sizeof(mark));
+            return;
+        }
+        got.erase(0, at);
+        const size_t end = got.find('\035');
+        if (end == std::string::npos) {
+            if (got.size() > 200000) got.clear(); // never ending
+            return;
+        }
+        if (lister) lister(got.substr(sizeof(mark) - 1, end - (sizeof(mark) - 1)).c_str());
+        got.erase(0, end + 1);
+    }
+}
+
 void *drain(void *arg) {
     Link *link = (Link *)arg;
     char buffer[2048];
-    std::string got;
+    std::string got, rest; // the same bytes, searched for pictures and for lists
     DWORD n;
     WINHTTP_WEB_SOCKET_BUFFER_TYPE type;
     while (WinHttpWebSocketReceive(link->socket, buffer, sizeof(buffer), &n, &type) == NO_ERROR &&
            type != WINHTTP_WEB_SOCKET_CLOSE_BUFFER_TYPE) {
         got.append(buffer, n);
+        rest.append(buffer, n);
         pictures(got);
+        lists(rest);
     }
     pthread_mutex_lock(&lock);
     link->closed = true;
@@ -128,9 +153,17 @@ void *run(void *arg) {
         const bool reading = pthread_create(&reader, NULL, drain, &link) == 0;
         pthread_mutex_lock(&lock);
         queue.push_front("_noodles_p=nil\n"); // the first picture comes even if it is an old one
-        ULONGLONG asked = 0;
+        ULONGLONG asked = 0, turned = 0;
         // what was queued before switching off (keys let go) still goes out
         while (turn == mine && !link.closed) {
+            if (state == HW_ON && GetTickCount64() - turned >= KNOBS_MS) {
+                for (std::string &knob : knobs) {
+                    if (knob.empty()) continue;
+                    queue.push_back(knob);
+                    knob.clear();
+                    turned = GetTickCount64();
+                }
+            }
             if (state == HW_ON && GetTickCount64() - asked >= EVERY_MS) {
                 queue.push_back(ASK);
                 asked = GetTickCount64();
@@ -139,7 +172,7 @@ void *run(void *arg) {
                 if (state != HW_ON) break;
                 struct timespec until;
                 clock_gettime(CLOCK_REALTIME, &until);
-                until.tv_nsec += EVERY_MS * 1000000L;
+                until.tv_nsec += KNOBS_MS * 1000000L;
                 if (until.tv_nsec >= 1000000000L) until.tv_sec++, until.tv_nsec -= 1000000000L;
                 pthread_cond_timedwait(&more, &lock, &until);
                 continue;
@@ -178,9 +211,11 @@ void *run(void *arg) {
 
 } // namespace
 
-void hw_listen(void (*changed)(int state, bool failed), void (*screen)(const unsigned char *level)) {
+void hw_listen(void (*changed)(int state, bool failed), void (*screen)(const unsigned char *level),
+               void (*list)(const char *text)) {
     listener = changed;
     painter = screen;
+    lister = list;
 }
 
 int hw_state(void) {
@@ -201,6 +236,7 @@ void hw_switch(bool on) {
         turn++;
         queue.clear();
         for (bool &h : held) h = false;
+        for (std::string &knob : knobs) knob.clear();
         pthread_t thread;
         if (pthread_create(&thread, NULL, run, (void *)(uintptr_t)turn) == 0) pthread_detach(thread);
         else state = HW_OFF;
@@ -238,6 +274,24 @@ void hw_nudge(int n, int delta) {
     // past the knob's sensitivity; only calls that every norns has
     if (state == HW_ON && n >= 1 && n <= 3) {
         line("if norns.encoders.callback then norns.encoders.callback(%d, %d) end screen.ping()\n", n, delta);
+    }
+    pthread_mutex_unlock(&lock);
+}
+
+void hw_ask(const char *text) {
+    pthread_mutex_lock(&lock);
+    if (state == HW_ON) {
+        queue.push_back(std::string(text) + "\n");
+        pthread_cond_broadcast(&more);
+    }
+    pthread_mutex_unlock(&lock);
+}
+
+void hw_knob(int slot, const char *text) {
+    pthread_mutex_lock(&lock);
+    if (state == HW_ON && slot >= 0 && slot < 16) {
+        knobs[slot] = std::string(text) + "\n";
+        pthread_cond_broadcast(&more);
     }
     pthread_mutex_unlock(&lock);
 }

@@ -58,6 +58,7 @@
 #include "platform/macos/sdl_bridge.h"
 #elif defined(_WIN32)
 extern "C" void settings_controller_now(const char *name); // platform/windows/settings_win.cc
+#include "platform/windows/hw_norns.h"
 #include "platform/windows/send_win.h"
 #include "platform/macos/sdl_bridge.h"
 #endif
@@ -698,6 +699,19 @@ void w_init(void) {
     lua_register_norns("send_script", [](lua_State *l) -> int {
         send_script(luaL_checkstring(l, 1));
         lua_settop(l, 0);
+        return 0;
+    });
+    // the hardware norns, while HARD is on
+    lua_register_norns("hw_on", [](lua_State *l) -> int {
+        lua_pushboolean(l, hw_state() == HW_ON);
+        return 1;
+    });
+    lua_register_norns("hw_ask", [](lua_State *l) -> int {
+        hw_ask(luaL_checkstring(l, 1));
+        return 0;
+    });
+    lua_register_norns("hw_knob", [](lua_State *l) -> int {
+        hw_knob((int)luaL_checkinteger(l, 1), luaL_checkstring(l, 2));
         return 0;
     });
     lua_register_norns("show_controller", [](lua_State *l) -> int {

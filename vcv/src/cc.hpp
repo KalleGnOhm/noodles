@@ -78,7 +78,7 @@ struct CCKnob : rack::app::Knob {
 
     CCKnob() {
         box.size = rack::mm2px(rack::math::Vec(7.6f, 7.6f));
-        speed = 0.6f;
+        speed = 2.f;
     }
 
     void draw(const DrawArgs &args) override {

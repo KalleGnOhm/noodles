@@ -391,8 +391,118 @@ local function knob_of(id, port)
   return 0
 end
 
+--
+-- HARD: the list is the hardware script's, the knobs' parameters are kept here (by the id, per
+-- script) and a turned knob is sent there as lua. nothing is installed on that norns
+local hw = {script = "", list = {}, knobs = {}, coarse = {}}
+
+-- the loaded script's parameters come after norns' own, which end with the CLOCK group
+local HW_LIST = [[do local o,base,g,l={norns.state.shortname or ""},0,"",0 ]]
+  .. [[for i,p in ipairs(params.params) do if p.t==params.tGROUP and p.name=="CLOCK" and base==0 then base=i+p.n end end ]]
+  .. [[for i,p in ipairs(params.params) do local inside=l>0 if inside then l=l-1 end ]]
+  .. [[if p.t==params.tGROUP then g,l=p.name,p.n elseif i>base and (p.t==1 or p.t==2 or p.t==3 or p.t==5 or p.t==9) and params:visible(i) then ]]
+  .. [[o[#o+1]=params:get_id(i).."\t"..(inside and g or "").."\t"..p.name end end ]]
+  .. [[print("NOODLESP:"..table.concat(o,"\30").."\29") end]]
+
+local function hw_file()
+  return _path.data .. "noodles_hw_knobs/" .. hw.script .. ".txt"
+end
+
+local function write_list(out)
+  local f = io.open(_path.data .. "noodles_params.txt", "w")
+  if not f then return end
+  f:write(table.concat(out, "\n"), "\n")
+  f:close()
+end
+
+local function write_hw()
+  local out = {}
+  for i, p in ipairs(hw.list) do
+    local knob = 0
+    for k, id in pairs(hw.knobs) do
+      if id == p.id then knob, out[#out + 1] = k, table.concat({"N", k, p.name}, "\t") end
+    end
+    out[#out + 1] = table.concat({"P", i, knob, p.group, p.name}, "\t")
+  end
+  write_list(out)
+end
+
+_norns.hw_params = function(text)
+  local records = {}
+  for record in (text .. "\30"):gmatch("([^\30]*)\30") do records[#records + 1] = record end
+  local script = records[1] or ""
+  hw.list = {}
+  for i = 2, #records do
+    local id, group, name = records[i]:match("^([^\t]*)\t([^\t]*)\t(.*)$")
+    if id then hw.list[#hw.list + 1] = {id = id, group = group, name = name} end
+  end
+  if script ~= hw.script then
+    hw.script, hw.knobs, hw.coarse = script, {}, {}
+    local f = io.open(hw_file())
+    if f then
+      for line in f:lines() do
+        local k, id = line:match("^(%d+)\t(.*)$")
+        if k then hw.knobs[tonumber(k)] = id end
+      end
+      f:close()
+    end
+  end
+  write_hw()
+end
+
+local function hw_assign(knob, index)
+  local p = hw.list[index]
+  hw.knobs[knob] = nil
+  if p then
+    for k, id in pairs(hw.knobs) do
+      if id == p.id then hw.knobs[k] = nil end
+    end
+    hw.knobs[knob] = p.id
+  end
+  util.make_dir(_path.data .. "noodles_hw_knobs")
+  local f = io.open(hw_file(), "w")
+  if f then
+    for k, id in pairs(hw.knobs) do f:write(k, "\t", id, "\n") end
+    f:close()
+  end
+  write_hw()
+end
+
+-- true: the CC was a knob's and is the hardware's
+_norns.hw_midi = function(data)
+  if not (_norns.hw_on and _norns.hw_on()) or data[1] ~= 175 + knob_channel then return false end
+  local cc, v = data[2], data[3]
+  local knob, s
+  if cc >= 1 and cc <= 16 then
+    knob, s = cc, v / 127
+    hw.coarse[knob] = v
+  elseif cc >= 33 and cc <= 48 then
+    knob = cc - 32
+    s = ((hw.coarse[knob] or 0) * 128 + v) / 16383
+  else
+    return false
+  end
+  local id = hw.knobs[knob]
+  if id then
+    _norns.hw_knob(knob - 1, string.format(
+      'do local i,v=%q,%.5f if params.lookup[i] then local t=params:t(i) if t==params.tCONTROL or t==params.tTAPER then params:set_raw(i,v) else local r=params:get_range(i) params:set(i,util.round(util.linlin(0,1,r[1],r[2],v))) end end end',
+      id, s))
+  end
+  return true
+end
+
+-- HARD went on or off: the knobs' names and list follow
+_norns.hw_changed = function()
+  hw.coarse = {}
+  _norns.knob_params()
+end
+
 _norns.knob_params = function(channel)
   knob_channel = channel or knob_channel
+  if _norns.hw_on and _norns.hw_on() then
+    _norns.hw_ask(HW_LIST)
+    return
+  end
   local function plain(s) return (tostring(s or ""):gsub("[\t\r\n]", " ")) end
   local port, out, names = knob_port(), {}, {}
   local kinds = {[params.tNUMBER] = true, [params.tOPTION] = true, [params.tCONTROL] = true,
@@ -421,6 +531,7 @@ end
 
 -- index 0 takes the knob's parameter away
 _norns.knob_assign = function(knob, index)
+  if _norns.hw_on and _norns.hw_on() then return hw_assign(knob, index) end
   local port = knob_port()
   local taken = {}
   for id in pairs(norns.pmap.data) do

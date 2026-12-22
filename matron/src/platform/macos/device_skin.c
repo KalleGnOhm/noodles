@@ -27,8 +27,14 @@ static const double fader_x = 913, fader_top = 196, fader_bottom = 486;
 static const double fader_cap_w = 34, fader_cap_h = 18;
 static const double mute_x = 884, mute_y = 520, mute_w = 58, mute_h = 34;
 static const double bezel_pad = 14;
-// HARD and SETUP end the top row, SETUP over the OUT fader
-static const double hard_x = 820, setup_x = 884;
+// HARD and SETUP end the top row, SETUP over the OUT fader. the plugin has no SETUP: HARD
+// ends its row
+#ifdef SKIN_NO_SETUP
+static const double hard_x = 872;
+#else
+static const double hard_x = 820;
+#endif
+static const double setup_x = 884;
 // Noodles' own button: the plugin's window is built without it
 #if defined(_WIN32) && !defined(SKIN_NO_SETUP)
 #define SETUP 1
@@ -78,29 +84,25 @@ static const button_t buttons[] = {
     {76, "MIX"}, {140, "TAPE"}, {204, "HOME"}, {268, "PARAMS"}, // SKIN_PAGE1..4
     {352, "MIC"}, {416, "GRID"}, {480, "ARC"}, {544, "KEYS"}, {608, "CROW"}, // SKIN_MIC..CROW
     {692, "MAIDEN"}, {756, "MANUAL"}, // SKIN_MAIDEN, MANUAL
+#elif defined(SKIN_NO_SETUP)
+    // the DAW plugin: 4, 3 and 4 with HARD, 70 wide, 24 between the groups. the track feeds
+    // norns, so no MIC (put where it is neither seen nor hit)
+    {76, "MIX"}, {152, "TAPE"}, {228, "HOME"}, {304, "PARAMS"}, // SKIN_PAGE1..4
+    {-1000, "MIC"}, {398, "GRID"}, {474, "ARC"}, {550, "KEYS"}, {644, "CROW"},
+    {720, "MAIDEN"}, {796, "MANUAL"}, // SKIN_MAIDEN, MANUAL
 #else
     {77, "MIX"}, {146, "TAPE"}, {215, "HOME"}, {284, "PARAMS"}, // SKIN_PAGE1..4
-#ifdef SKIN_NO_SETUP
-    // the DAW plugin: the track feeds norns, so no MIC (put where it is neither seen nor
-    // hit), and the other four in the middle, the same space on both sides
-    {-1000, "MIC"},
-    {405, "GRID"},
-    {474, "ARC"},
-    {543, "KEYS"},
-    {612, "CROW"},
-#else
     {370.5, "MIC"},
     {439.5, "GRID"},
     {508.5, "ARC"},
     {577.5, "KEYS"},
     {646.5, "CROW"}, // SKIN_MIC..CROW
-#endif
     {733, "MAIDEN"},
     {802, "MANUAL"}, // SKIN_MAIDEN, MANUAL
 #endif
 };
 #define NBUTTONS ((int)(sizeof buttons / sizeof buttons[0]))
-static const double button_y = 70, button_w = SETUP ? 58 : 63, button_h = 40;
+static const double button_y = 70, button_w = SETUP ? 58 : CAPS ? 70 : 63, button_h = 40;
 
 // the knobs are endless encoders: no pointer, only the knurl moves. one detent turns it by
 // a third of the knurl spacing, so it always visibly moves the right way
@@ -199,12 +201,14 @@ int skin_hit(const skin_geom_t *g, double x, double y) {
     if (p.x >= mute_x - 3 && p.x <= mute_x + mute_w + 3 && p.y >= mute_y - 3 && p.y <= mute_y + mute_h + 3) {
         return SKIN_MUTE;
     }
+#if CAPS
+    if (FLAT && p.x >= hard_x - 3 && p.x <= hard_x + button_w + 3 && p.y >= button_y - 3 && p.y <= button_y + button_h + 3) {
+        return SKIN_HARD;
+    }
+#endif
 #if SETUP
     if (FLAT && p.x >= setup_x - 3 && p.x <= setup_x + button_w + 3 && p.y >= button_y - 3 && p.y <= button_y + button_h + 3) {
         return SKIN_SETUP;
-    }
-    if (FLAT && p.x >= hard_x - 3 && p.x <= hard_x + button_w + 3 && p.y >= button_y - 3 && p.y <= button_y + button_h + 3) {
-        return SKIN_HARD;
     }
 #endif
     return SKIN_NONE;
@@ -1055,7 +1059,7 @@ void skin_draw_controls(cairo_t *cr, const skin_geom_t *g, const skin_state_t *s
         flat_rgb(cr, FLAT_SOFT, 1);
         cairo_show_text(cr, "SETUP");
     }
-    if (SETUP && CAPS && FLAT) {
+    if (CAPS && FLAT) {
         int down = st->button_down == SKIN_HARD;
         double top = button_y - (down ? -0.5 : 2.5); // the cap's top face
         keycap(cr, hard_x, button_y, button_w, button_h, 7, down, st->hover == SKIN_HARD, 0);

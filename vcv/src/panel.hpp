@@ -61,18 +61,19 @@ struct NornsPanel : rack::widget::OpaqueWidget {
 
     static const Spot *spots(int *n) {
         static const Spot s[] = {
+            // 4, 3 and 4 with HARD, centred on the panel, HARD over the OUT fader. no MIC:
+            // the module has IN L and IN R
             {SKIN_PAGE1 + 0, 11.60f, 14.00f, 11.20f, 7.60f, "MIX"},
-            {SKIN_PAGE1 + 1, 23.90f, 14.00f, 11.20f, 7.60f, "TAPE"},
-            {SKIN_PAGE1 + 2, 36.20f, 14.00f, 11.20f, 7.60f, "HOME"},
-            {SKIN_PAGE1 + 3, 48.50f, 14.00f, 11.20f, 7.60f, "PARAMS"},
-            // no MIC: the module has IN L and IN R. the four in the middle, the same space
-            // on both sides
-            {SKIN_GRID, 69.00f, 14.00f, 11.20f, 7.60f, "GRID"},
-            {SKIN_ARC, 81.30f, 14.00f, 11.20f, 7.60f, "ARC"},
-            {SKIN_KEYS, 93.60f, 14.00f, 11.20f, 7.60f, "KEYS"},
-            {SKIN_CROW, 105.90f, 14.00f, 11.20f, 7.60f, "CROW"},
-            {SKIN_MAIDEN, 126.40f, 14.00f, 12.60f, 7.60f, "MAIDEN"},
-            {SKIN_MANUAL, 140.10f, 14.00f, 12.60f, 7.60f, "MANUAL"},
+            {SKIN_PAGE1 + 1, 23.80f, 14.00f, 11.20f, 7.60f, "TAPE"},
+            {SKIN_PAGE1 + 2, 36.00f, 14.00f, 11.20f, 7.60f, "HOME"},
+            {SKIN_PAGE1 + 3, 48.20f, 14.00f, 11.20f, 7.60f, "PARAMS"},
+            {SKIN_GRID, 64.00f, 14.00f, 11.20f, 7.60f, "GRID"},
+            {SKIN_ARC, 76.20f, 14.00f, 11.20f, 7.60f, "ARC"},
+            {SKIN_KEYS, 88.40f, 14.00f, 11.20f, 7.60f, "KEYS"},
+            {SKIN_CROW, 104.20f, 14.00f, 11.20f, 7.60f, "CROW"},
+            {SKIN_MAIDEN, 116.40f, 14.00f, 11.20f, 7.60f, "MAIDEN"},
+            {SKIN_MANUAL, 128.60f, 14.00f, 11.20f, 7.60f, "MANUAL"},
+            {SKIN_HARD, 140.80f, 14.00f, 11.20f, 7.60f, "HARD"},
             {SKIN_K1 + 0, 11.25f, 27.00f, 10.50f, 10.50f, "K1"},
             {SKIN_E1 + 0, 29.00f, 27.00f, 14.00f, 14.00f, "E1"},
             {SKIN_E1 + 1, 99.00f, 49.00f, 14.00f, 14.00f, "E2"},
@@ -353,7 +354,21 @@ struct NornsPanel : rack::widget::OpaqueWidget {
                     const char *label = s[i].label;
                     static const char *inputs[] = {"OFF", "MIC", "SYS", "APP"};
                     if (id == SKIN_MIC) label = inputs[rack::math::clamp(view.state.input, 0, 3)];
-                    words(vg, Vec(c.x, mid), 8.5f, lit(id) ? rgb(FLAT_BG) : soft, label);
+                    const bool on = id == SKIN_HARD && view.state.hard == 2;
+                    words(vg, Vec(c.x, mid), 8.5f, lit(id) ? rgb(FLAT_BG) : on ? bright : soft, label);
+                    if (id == SKIN_HARD) { // its led, top right: blue while on, dim while connecting
+                        const Vec led(c.x + d.x / 2 - 9 * u, mid - d.y / 2 + 9 * u);
+                        if (view.state.hard == 2) {
+                            nvgBeginPath(vg);
+                            nvgCircle(vg, led.x, led.y, 6.5f * u);
+                            nvgFillColor(vg, rgb(0x409eff, 0.3f));
+                            nvgFill(vg);
+                        }
+                        nvgBeginPath(vg);
+                        nvgCircle(vg, led.x, led.y, 3.5f * u);
+                        nvgFillColor(vg, rgb(view.state.hard == 2 ? 0x46a6ff : view.state.hard == 1 ? 0x2a5f94 : 0x17212c));
+                        nvgFill(vg);
+                    }
                 }
             }
         }

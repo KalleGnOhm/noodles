@@ -488,6 +488,8 @@ _norns.midi.event = function(id, data)
   local d = Midi.devices[id]
 
   if d ~= nil then
+    -- the plugin's and the module's knobs go to the hardware norns while HARD is on
+    if d.name == "virtual" and _norns.hw_midi and _norns.hw_midi(data) then return end
     if d.event ~= nil then
       d.event(data)
     end

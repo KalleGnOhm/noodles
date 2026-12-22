@@ -139,12 +139,11 @@ static void show_frame(void) {
 void sdl_bridge_present(SDL_Window *, SDL_Surface *src) {
     pthread_mutex_lock(&lock);
     SDL_ConvertPixels(128, 64, src->format->format, src->pixels, src->pitch, SDL_PIXELFORMAT_RGB888, own, 128 * 4);
-    // the plugin and the Rack module work this norns, not the hardware: they keep its picture
-    remote_frame((const unsigned char *)own, 128 * 4);
-    if (mirroring) {
+    if (mirroring) { // the hardware's picture stays, here and in the plugin
         pthread_mutex_unlock(&lock);
         return;
     }
+    remote_frame((const unsigned char *)own, 128 * 4); // the plugin and the Rack module show it
     set_oled(&own[0][0]);
     show_frame();
 }
@@ -159,6 +158,7 @@ static void hw_screen(const unsigned char *level) {
         return;
     }
     mirroring = true;
+    remote_frame((const unsigned char *)pixels, 128 * 4);
     set_oled(pixels);
     show_frame();
 }
@@ -178,7 +178,8 @@ void sdl_bridge_show_control(int kind, int n, int value) {
 }
 
 // post_key and post_enc are this window's mouse and keyboard: with "Control the hardware
-// norns" on, they go there. the plugin and the Rack module stay with this norns (post_*_here)
+// norns" on, they go there, as do the plugin's and the Rack module's (remote_control).
+// post_*_here: this norns whatever HARD says
 static void post_key_here(int n, int z) {
     union event_data *ev = event_data_new(EVENT_KEY);
     ev->key.n = n;
@@ -618,10 +619,12 @@ static void post_enc(int n, int delta) {
 // K1-K3 and E1-E3 from the plugin's window (remote_win.c's thread)
 static void remote_control(int kind, int n, int value) {
     if (kind == 1) { // SN_KEY
-        post_key_here(n, value != 0);
+        if (hw_state() == HW_ON) hw_key(n, value != 0);
+        else post_key_here(n, value != 0);
         sdl_bridge_show_control(SDL_BRIDGE_SHOW_KEY, n, value != 0);
     } else if (kind == 2) { // SN_ENC
-        post_enc_here(n, value);
+        if (hw_state() == HW_ON) hw_enc(n, value);
+        else post_enc_here(n, value);
         sdl_bridge_show_control(SDL_BRIDGE_SHOW_ENC, n, value);
     } else {
         sdl_bridge_show_control(100 + kind, n, value); // REMOTE
@@ -863,10 +866,20 @@ static void hw_changed(int now, bool failed) {
     SDL_PushEvent(&ev);
 }
 
+// the hardware script's parameters, for the knobs (lua/core/menu.lua)
+static void hw_list(const char *text) {
+    const std::string line = "_norns.hw_params([==[" + std::string(text) + "]==])";
+    run_lua(line.c_str());
+}
+
 static void show_hw(int now, bool failed) {
+    run_lua("_norns.hw_changed()");
     if (now != HW_ON) {
         pthread_mutex_lock(&lock);
-        if (mirroring) set_oled(&own[0][0]); // back to our own picture
+        if (mirroring) { // back to our own picture
+            set_oled(&own[0][0]);
+            remote_frame((const unsigned char *)own, 128 * 4);
+        }
         mirroring = false;
         pthread_mutex_unlock(&lock);
     }
@@ -912,7 +925,7 @@ static const int REMOTE = 100;
 
 static void handle_show(int kind, int n, int value) {
     if (kind == REMOTE + 3) { // SN_CLICK
-        if ((n >= SKIN_PAGE1 && n <= SKIN_MANUAL) || n == SKIN_MUTE) button_press(n);
+        if ((n >= SKIN_PAGE1 && n <= SKIN_MANUAL) || n == SKIN_MUTE || n == SKIN_HARD) button_press(n);
         return;
     } else if (kind == REMOTE + 4) { // SN_FADER
         fader_set(value < 0 ? 0 : value > 1000 ? 1 : value / 1000.0);
@@ -959,7 +972,8 @@ static void handle_show(int kind, int n, int value) {
         run_lua(line);
         return;
     } else if (kind == REMOTE + 7) { // SN_NUDGE: as handle_key does
-        post_enc_here(n + 10, value);
+        if (hw_state() == HW_ON) hw_nudge(n, value);
+        else post_enc_here(n + 10, value);
         skin.enc_ticks[n - 1] += value;
         stale = true;
         return;
@@ -1005,7 +1019,7 @@ void sdl_bridge_init(void) {
     note_event = create_event + 5;
     SDL_InitSubSystem(SDL_INIT_TIMER);
     hw_event = create_event + 4;
-    hw_listen(hw_changed, hw_screen);
+    hw_listen(hw_changed, hw_screen, hw_list);
     grid_event = create_event + 3;
     frame_event = create_event + 1;
     show_event = create_event + 2;
