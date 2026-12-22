@@ -60,24 +60,37 @@ press <b>SETUP</b> in the Noodles window.</p>
 
 <h2>The window</h2>
 <div class="shot">
-  <img src="standalone.jpg" alt="The Noodles window">
-  <i style="left:25%;top:25%">1</i><i style="left:12%;top:36%">2</i><i style="left:22%;top:36%">3</i>
-  <i style="left:28.7%;top:73.5%">4</i><i style="left:67%;top:67.4%">5</i><i style="left:67.5%;top:85%">6</i>
-  <i style="left:88.4%;top:54%">7</i><i style="left:53%;top:25%">8</i><i style="left:80.6%;top:25%">9</i>
-  <i style="left:88.4%;top:25%">10</i>
+  <img src="standalone.png" alt="The Noodles window">
+  <i style="left:20.7%;top:22%">1</i><i style="left:12%;top:33.5%">2</i><i style="left:22.1%;top:30.2%">3</i>
+  <i style="left:46.7%;top:59%">4</i><i style="left:67.6%;top:66%">5</i><i style="left:67.6%;top:84%">6</i>
+  <i style="left:92.3%;top:51%">7</i><i style="left:50%;top:22%">8</i><i style="left:73.3%;top:22%">9</i>
+  <i style="left:82.4%;top:22%">10</i><i style="left:88.5%;top:22%">11</i>
 </div>
 <ol class="marks">
   <li><b>MIX, TAPE, HOME, PARAMS</b>: norns' menu pages. The one you are on lights up.</li>
   <li><b>K1</b>. Hold it, as on a norns (computer key <code>1</code>).</li>
   <li><b>E1</b>. Drag up or down, or use the mouse wheel (<code>Q</code>/<code>W</code>).</li>
-  <li>norns' <b>screen</b>.</li>
+  <li>norns' <b>screen</b>. You can drop a sample on the window: see below.</li>
   <li><b>E2, E3</b> (<code>A</code>/<code>S</code>, <code>Z</code>/<code>X</code>).</li>
   <li><b>K2, K3</b> (<code>2</code>, <code>3</code>).</li>
   <li><b>OUT</b> volume (double-click: 0 dB) and <b>MUTE</b>.</li>
   <li><b>GRID, ARC, KEYS, CROW</b>: on-screen devices. The button before them is live input: OFF / MIC.</li>
   <li><b>MAIDEN</b> (edit and get scripts) and <b>MANUAL</b>, in your browser.</li>
+  <li><b>HARD</b>: work a real norns on your network (below). The blue light means it is on.</li>
   <li><b>SETUP</b>: your <b>MIDI controller</b>, soundcard, rate and buffer.</li>
 </ol>
+
+<h2>Drop in a sample</h2>
+<p>Drag a WAV, AIFF, FLAC or OGG file onto the Noodles window, or onto the plugin. It is copied to
+<code>audio/dropped</code>, and a script with a file setting loads it at once. Other scripts find it there with their own file browser.</p>
+
+<h2>If you have a norns</h2>
+<p>The norns must be switched on and on the same Wi-Fi as your PC.</p>
+<ul>
+  <li><b>HARD</b>: Noodles' screen shows the hardware's, and Noodles' knobs and keys work it. Nothing is installed on the norns. Click again to go back.</li>
+  <li><b>SETUP &gt; Send this script to norns</b> copies the loaded script to it, and <b>Get a script from norns</b> fetches one.
+  Windows may ask for the norns' user name and password (on a new norns: <code>we</code> and <code>sleep</code>).</li>
+</ul>
 
 <h2>Scripts</h2>
 <ul>
@@ -86,14 +99,15 @@ press <b>SETUP</b> in the Noodles window.</p>
   <li><b>Make one without code:</b> the orange <b>blocks</b> button in maiden.</li>
 </ul>
 
-<h2>In your DAW (tested with Reaper)</h2>
+<h2>In your DAW (tested with Reaper and Ableton)</h2>
 <div class="shot">
   <img src="plugin.png" alt="The Noodles plugin">
-  <i style="left:95%;top:65%">1</i><i style="left:5%;top:84%">2</i><i style="left:81%;top:71.5%">3</i>
+  <i style="left:91.5%;top:65%">1</i><i style="left:4.3%;top:79%">2</i><i style="left:81%;top:71.5%">3</i>
 </div>
 <ol class="marks">
   <li>The <b>arrow</b> shows and hides the knobs.</li>
-  <li><b>CC 1-16</b>: automate them, then assign in <b>PARAMETERS &gt; MAP</b>.</li>
+  <li><b>CC 1-16</b>: <b>right-click a knob</b> and pick one of the script's parameters. Its name shows over the knob,
+  and you can automate the knob in your DAW. Right-click again to change or remove it.</li>
   <li><b>Safety buffer</b>: raise it if the sound crackles.</li>
 </ol>
 <p><b>In Reaper, on the track with Noodles:</b> right-click the track, open <b>Track performance options</b> and tick
