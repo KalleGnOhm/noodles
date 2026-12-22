@@ -35,6 +35,26 @@ struct NornsPanel : rack::widget::OpaqueWidget {
     int held = SKIN_NONE; // what the mouse holds
     rack::math::Vec at;   // and where the pointer is
     float turned = 0;
+    int typed[4] = {}; // the computer key holding K1-K3 down
+
+    // true: one of norns' computer keys, and used
+    bool type(int key, int action, int mods) {
+        if (!inRack || !running || (mods & (GLFW_MOD_CONTROL | GLFW_MOD_ALT | GLFW_MOD_SUPER))) return false;
+        int code = key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER ? SN_CODE_ENTER
+                 : key == GLFW_KEY_ESCAPE ? SN_CODE_ESC : key == GLFW_KEY_BACKSPACE ? SN_CODE_BACKSPACE
+                 : key == GLFW_KEY_UP ? SN_CODE_UP : key == GLFW_KEY_DOWN ? SN_CODE_DOWN
+                 : key == GLFW_KEY_LEFT ? SN_CODE_LEFT : key == GLFW_KEY_RIGHT ? SN_CODE_RIGHT
+                 : key >= GLFW_KEY_SPACE && key <= GLFW_KEY_Z ? key : 0;
+        int n = 0, dir = 0, kind = sn_computer_key(code, &n, &dir);
+        if (!kind) return false;
+        if (kind == SN_NUDGE) {
+            if (action != GLFW_RELEASE) view_send(SN_NUDGE, n, mods & GLFW_MOD_SHIFT ? dir * 5 : dir);
+        } else if (action == GLFW_PRESS) {
+            typed[n] = key;
+            view_send(SN_KEY, n, 1);
+        }
+        return true;
+    }
 
     static const Spot *spots(int *n) {
         static const Spot s[] = {
@@ -83,6 +103,12 @@ struct NornsPanel : rack::widget::OpaqueWidget {
                 frame = 0;
             }
         }
+        // asked of the keyboard, as the release may come when the mouse is elsewhere
+        for (int n = 1; n <= 3; n++)
+            if (typed[n] && glfwGetKey(APP->window->win, typed[n]) != GLFW_PRESS) {
+                typed[n] = 0;
+                view_send(SN_KEY, n, 0);
+            }
         OpaqueWidget::step();
     }
 

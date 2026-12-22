@@ -49,7 +49,7 @@ class KnobView : public Steinberg::CPluginView, public Steinberg::IPlugViewConte
         window_ = CreateWindowExA(0, kClass, "", WS_CHILD | WS_VISIBLE, 0, 0, rect.getWidth(), rect.getHeight(),
                                   (HWND)systemWindow, NULL, wc.hInstance, this);
         if (window_) {
-            SetTimer(window_, 1, 40, NULL); // follows automation and the norns screen
+            SetTimer(window_, 1, 16, NULL); // follows automation and the norns screen
             RemoteView::launch();
         }
     }
@@ -101,6 +101,7 @@ class KnobView : public Steinberg::CPluginView, public Steinberg::IPlugViewConte
         if (window_) {
             letGo();
             remote_.release();
+            remote_.releaseKeys();
             DestroyWindow(window_);
             window_ = NULL;
             UnregisterClassA(kClass, module()); // fails while another view is open, as it should
@@ -207,6 +208,19 @@ class KnobView : public Steinberg::CPluginView, public Steinberg::IPlugViewConte
         }
         case WM_ERASEBKGND:
             return 1;
+        case WM_GETDLGCODE:
+            return DLGC_WANTALLKEYS; // arrows, Enter and Esc too
+        case WM_KEYDOWN:
+        case WM_KEYUP:
+            // Ctrl and Alt shortcuts stay the host's
+            if (!(GetKeyState(VK_CONTROL) & 0x8000) &&
+                remote_.key((int)wp, msg == WM_KEYDOWN, (lp >> 30) & 1, GetKeyState(VK_SHIFT) & 0x8000)) {
+                return 0;
+            }
+            break;
+        case WM_KILLFOCUS:
+            remote_.releaseKeys();
+            break;
         case WM_TIMER:
             if (sum() != drawn_ || remote_.changed()) {
                 InvalidateRect(window_, NULL, FALSE);
@@ -214,6 +228,7 @@ class KnobView : public Steinberg::CPluginView, public Steinberg::IPlugViewConte
             return 0;
         case WM_LBUTTONDBLCLK:
         case WM_LBUTTONDOWN: {
+            SetFocus(window_); // for the computer keys
             if (remote_.onArrow(px, py)) {
                 toggle();
                 return 0;

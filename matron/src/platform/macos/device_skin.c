@@ -147,6 +147,14 @@ static double dist(pt_t a, pt_t b) {
     return hypot(a.x - b.x, a.y - b.y);
 }
 
+// encoder i (0-2) with its shadow, in device pixels
+void skin_enc_circle(const skin_geom_t *g, int i, double *x, double *y, double *r) {
+    pt_t p = enc_at(i);
+    *x = g->ox + p.x * g->s;
+    *y = g->oy + p.y * g->s;
+    *r = (enc_reach() + 8) * g->s;
+}
+
 int skin_hit(const skin_geom_t *g, double x, double y) {
     if (compact) {
         return SKIN_NONE;

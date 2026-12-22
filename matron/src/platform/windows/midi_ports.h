@@ -18,6 +18,9 @@ std::map<std::string, midi_port> midi_ports_list(void);
 
 bool midi_port_find(const char *path, int *in, int *out);
 
+// before the process leaves (main.cc)
+void noodles_midi_close(void);
+
 // the on-screen keyboard (vpanes.cc): a MIDI device with no WinMM port behind it
 #define KEYS_MIDI_PATH "noodles:keys"
 #define KEYS_MIDI_NAME "Noodles keys"

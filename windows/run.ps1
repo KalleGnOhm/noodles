@@ -132,6 +132,11 @@ do {
         }
     }
     finally {
+        # asked to close, so that it shuts its MIDI ports; killed below only if it does not
+        # ($norns is the wrapper round it: the window is its child's)
+        $w = Get-Process Noodles -ErrorAction SilentlyContinue |
+            Where-Object { $_.Path -eq (Resolve-Path "$repo\build-windows\Noodles.exe").Path }
+        if ($w -and $w.CloseMainWindow()) { $null = $w.WaitForExit(5000) }
         # newest first, JACK last; taskkill /T takes sclang's scsynth along
         [array]::Reverse($started)
         foreach ($p in $started) { if (-not $p.HasExited) { taskkill /PID $p.Id /T /F | Out-Null } }

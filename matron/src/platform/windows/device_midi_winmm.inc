@@ -14,6 +14,8 @@
 
 #include "platform/windows/midi_ports.h"
 
+#include <vector>
+
 // bridge_protocol.h NB_MIDI_PORT
 #define DAW_MIDI_PORT 10201
 // bridge_protocol.h NB_MIDI_OUT_PORT
@@ -23,6 +25,7 @@
 #define SYSEX_SIZE 1024
 #define SYSEX_BUFFERS 4
 #define SYSEX_OUT_MAX 65536
+#define OUT_QUEUE_SIZE 131072
 
 struct winmm_port {
     HMIDIIN in;
@@ -40,7 +43,45 @@ struct winmm_port {
     uint8_t out_status;
     uint8_t out_msg[3];
     size_t out_pos;
+    // a send can block in the driver and never return, so each output has its own thread
+    pthread_t out_thread;
+    pthread_cond_t out_cond;
+    HANDLE out_done; // set when that thread has left
+    uint8_t out_queue[OUT_QUEUE_SIZE];
+    size_t out_head, out_count;
+    bool out_full;
+    char name[64];
 };
+
+// every port that is open, so that all can be closed before Noodles leaves
+static std::vector<struct winmm_port *> open_ports;
+static pthread_mutex_t ports_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static void winmm_write(struct winmm_port *p, const uint8_t *data, size_t n);
+
+static void *winmm_out_thread(void *arg) {
+    struct winmm_port *p = (struct winmm_port *)arg;
+    uint8_t chunk[256];
+    pthread_mutex_lock(&p->lock);
+    while (!p->closing) {
+        if (p->out_count == 0) {
+            pthread_cond_wait(&p->out_cond, &p->lock);
+            continue;
+        }
+        size_t n = 0;
+        while (p->out_count > 0 && n < sizeof(chunk)) {
+            chunk[n++] = p->out_queue[p->out_head];
+            p->out_head = (p->out_head + 1) % OUT_QUEUE_SIZE;
+            p->out_count--;
+        }
+        pthread_mutex_unlock(&p->lock);
+        winmm_write(p, chunk, n);
+        pthread_mutex_lock(&p->lock);
+    }
+    pthread_mutex_unlock(&p->lock);
+    SetEvent(p->out_done);
+    return NULL;
+}
 
 static void winmm_queue(struct winmm_port *p, const uint8_t *data, size_t n) {
     pthread_mutex_lock(&p->lock);
@@ -123,7 +164,9 @@ int dev_midi_init(void *self, unsigned int, bool) {
     }
     pthread_mutex_init(&p->lock, NULL);
     pthread_cond_init(&p->cond, NULL);
+    pthread_cond_init(&p->out_cond, NULL);
     midi->port = p;
+    snprintf(p->name, sizeof(p->name), "%s", base->name);
 
     if (in >= 0) {
         winmm_open_in(p, (UINT)in, base->name);
@@ -132,6 +175,14 @@ int dev_midi_init(void *self, unsigned int, bool) {
         fprintf(stderr, "dev_midi: cannot open output %s (in use by another program?)\n", base->name);
         p->out = NULL;
     }
+    if (p->out != NULL) {
+        p->out_done = CreateEventA(NULL, TRUE, FALSE, NULL);
+        pthread_create(&p->out_thread, NULL, winmm_out_thread, p);
+        pthread_detach(p->out_thread);
+    }
+    pthread_mutex_lock(&ports_lock);
+    open_ports.push_back(p);
+    pthread_mutex_unlock(&ports_lock);
     if (keys) {
         pthread_mutex_lock(&keys_lock);
         keys_port = p;
@@ -194,18 +245,14 @@ int dev_midi_virtual_init(void *self) {
     return 0;
 }
 
-void dev_midi_deinit(void *self) {
-    struct dev_midi *midi = (struct dev_midi *)self;
-    struct winmm_port *p = midi->port;
-    if (p == NULL) {
-        return;
-    }
+// false: the driver still has a message of this port's, which is then left open
+static bool winmm_close(struct winmm_port *p) {
+    pthread_mutex_lock(&p->lock);
     p->closing = true;
-    pthread_mutex_lock(&keys_lock);
-    if (keys_port == p) {
-        keys_port = NULL;
+    if (p->out != NULL) {
+        pthread_cond_signal(&p->out_cond);
     }
-    pthread_mutex_unlock(&keys_lock);
+    pthread_mutex_unlock(&p->lock);
     if (p->in != NULL) {
         midiInStop(p->in);
         midiInReset(p->in); // hands the sysex buffers back
@@ -213,14 +260,74 @@ void dev_midi_deinit(void *self) {
             midiInUnprepareHeader(p->in, &p->hdr[i], sizeof(MIDIHDR));
         }
         midiInClose(p->in);
+        p->in = NULL;
     }
     if (p->out != NULL) {
+        if (WaitForSingleObject(p->out_done, 500) != WAIT_OBJECT_0) {
+            fprintf(stderr, "dev_midi: %s does not respond, left open\n", p->name);
+            return false;
+        }
+        CloseHandle(p->out_done);
         midiOutClose(p->out);
+        p->out = NULL;
     }
-    pthread_cond_destroy(&p->cond);
-    pthread_mutex_destroy(&p->lock);
-    free(p);
+    return true;
+}
+
+// takes p off the open ports; false: it was closed already
+static bool winmm_forget(struct winmm_port *p) {
+    bool found = false;
+    pthread_mutex_lock(&ports_lock);
+    for (size_t i = 0; i < open_ports.size(); i++) {
+        if (open_ports[i] == p) {
+            open_ports.erase(open_ports.begin() + i);
+            found = true;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&ports_lock);
+    return found;
+}
+
+static DWORD WINAPI winmm_close_every(LPVOID) {
+    pthread_mutex_lock(&ports_lock);
+    std::vector<struct winmm_port *> ports;
+    ports.swap(open_ports);
+    pthread_mutex_unlock(&ports_lock);
+    for (struct winmm_port *p : ports) {
+        fprintf(stderr, "dev_midi: closing %s\n", p->name);
+        winmm_close(p); // not freed: the process is leaving
+    }
+    fprintf(stderr, "dev_midi: ports closed\n");
+    return 0;
+}
+
+void noodles_midi_close(void) {
+    HANDLE t = CreateThread(NULL, 0, winmm_close_every, NULL, 0, NULL);
+    if (t != NULL) {
+        WaitForSingleObject(t, 3000); // a driver that hangs must not keep the window
+        CloseHandle(t);
+    }
+}
+
+void dev_midi_deinit(void *self) {
+    struct dev_midi *midi = (struct dev_midi *)self;
+    struct winmm_port *p = midi->port;
+    if (p == NULL) {
+        return;
+    }
+    pthread_mutex_lock(&keys_lock);
+    if (keys_port == p) {
+        keys_port = NULL;
+    }
+    pthread_mutex_unlock(&keys_lock);
     midi->port = NULL;
+    if (winmm_forget(p) && winmm_close(p)) {
+        pthread_cond_destroy(&p->out_cond);
+        pthread_cond_destroy(&p->cond);
+        pthread_mutex_destroy(&p->lock);
+        free(p);
+    }
 }
 
 static void winmm_unlock(void *lock) {
@@ -285,6 +392,23 @@ ssize_t dev_midi_send(void *self, uint8_t *data, size_t n) {
         }
         return -1;
     }
+    pthread_mutex_lock(&p->lock);
+    bool fits = p->out_count + n <= OUT_QUEUE_SIZE;
+    if (fits) {
+        for (size_t i = 0; i < n; i++) {
+            p->out_queue[(p->out_head + p->out_count++) % OUT_QUEUE_SIZE] = data[i];
+        }
+        pthread_cond_signal(&p->out_cond);
+    } else if (!p->out_full) {
+        fprintf(stderr, "dev_midi: an output does not take its messages, dropping them\n");
+    }
+    p->out_full = !fits;
+    pthread_mutex_unlock(&p->lock);
+    return (ssize_t)n;
+}
+
+// on the port's own thread
+static void winmm_write(struct winmm_port *p, const uint8_t *data, size_t n) {
     // WinMM takes one message at a time
     for (size_t i = 0; i < n; i++) {
         uint8_t b = data[i];
@@ -333,5 +457,4 @@ ssize_t dev_midi_send(void *self, uint8_t *data, size_t n) {
             }
         }
     }
-    return (ssize_t)n;
 }

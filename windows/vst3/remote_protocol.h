@@ -26,7 +26,29 @@ enum {
     SN_FADER = 4,  // value: the OUT fader, 0-1000
     SN_STEP = 5,   // value: steps of the output level
     SN_RESET = 6,  // the output level back to 0 dB
+    SN_NUDGE = 7,  // n: 1-3, value: presses of a computer key, one menu step each
 };
+
+// the computer keys of the norns window (window_keys.c), for the plugin and the module.
+// code: the capital letter, digit or ' ', or one of these
+enum { SN_CODE_ENTER = 256, SN_CODE_ESC, SN_CODE_BACKSPACE, SN_CODE_UP, SN_CODE_DOWN, SN_CODE_LEFT, SN_CODE_RIGHT };
+
+// SN_KEY: key *n; SN_NUDGE: encoder *n one step *dir; 0: not one of norns' keys
+static inline int sn_computer_key(int code, int *n, int *dir) {
+    *dir = 0;
+    switch (code) {
+    case '1': *n = 1; return SN_KEY;
+    case '2': case SN_CODE_ESC: case SN_CODE_BACKSPACE: *n = 2; return SN_KEY;
+    case '3': case SN_CODE_ENTER: case ' ': *n = 3; return SN_KEY;
+    case 'Q': *n = 1, *dir = -1; return SN_NUDGE;
+    case 'W': *n = 1, *dir = 1; return SN_NUDGE;
+    case 'A': case SN_CODE_UP: *n = 2, *dir = -1; return SN_NUDGE;
+    case 'S': case SN_CODE_DOWN: *n = 2, *dir = 1; return SN_NUDGE;
+    case 'Z': case SN_CODE_LEFT: *n = 3, *dir = -1; return SN_NUDGE;
+    case 'X': case SN_CODE_RIGHT: *n = 3, *dir = 1; return SN_NUDGE;
+    default: return 0;
+    }
+}
 
 typedef struct {
     uint8_t kind, n; // SN_*

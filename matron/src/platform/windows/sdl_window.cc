@@ -48,8 +48,14 @@ static bool frame_pending = false;
 // oled_only: the rest of the device is still on the canvas from the last full draw. drawing all
 // of it for every frame takes longer than a busy script's frame time: the frames then pile up,
 // the clicks wait behind them and windows calls the window frozen
+// a control shown from outside (the plugin turns a knob a hundred times a second): drawn once
+// when what is waiting has been read, or the turns would queue behind the drawing
+static bool stale;
+static Uint32 drawn_at;
+
 static void redraw(bool oled_only = false) {
     if (!the_window) return;
+    if (!oled_only) stale = false, drawn_at = SDL_GetTicks();
     if (!oled_only) { // the plugin's window shows the same
         skin_state_t shared = skin;
         shared.toast = NULL;
@@ -694,6 +700,11 @@ static void handle_show(int kind, int n, int value) {
     } else if (kind == REMOTE + 6) { // SN_RESET
         run_lua("_norns.output_reset()");
         return;
+    } else if (kind == REMOTE + 7) { // SN_NUDGE: as handle_key does
+        post_enc(n + 10, value);
+        skin.enc_ticks[n - 1] += value;
+        stale = true;
+        return;
     }
     if (kind == SDL_BRIDGE_SHOW_PAGE) {
         skin.page = n;
@@ -711,7 +722,12 @@ static void handle_show(int kind, int n, int value) {
     } else {
         return;
     }
-    redraw();
+    stale = true;
+}
+
+static int next_event(SDL_Event *ev) {
+    if (stale && (!SDL_PollEvent(NULL) || SDL_GetTicks() - drawn_at > 40)) redraw();
+    return SDL_WaitEvent(ev);
 }
 
 void sdl_bridge_init(void) {
@@ -738,7 +754,7 @@ void sdl_bridge_init(void) {
 // the window thread; returns when the window is closed
 void sdl_bridge_run(void) {
     SDL_Event ev;
-    while (SDL_WaitEvent(&ev)) {
+    while (next_event(&ev)) {
         if (grid_handle(ev)) continue;
         if (vpanes_handle(ev)) {
             skin_state_t was = skin;

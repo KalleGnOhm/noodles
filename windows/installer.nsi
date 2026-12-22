@@ -65,6 +65,9 @@ Section /o "All the norns scripts" SecScripts
   SetOutPath "$INSTDIR\norns-home\dust\code"
   SetOverwrite off ; a script already there may have been edited
   File /r /x .git "${SCRIPTS}\*.*"
+  ; the sound plugins beside them: one script whose plugin is missing stops SuperCollider
+  SetOutPath "$INSTDIR\norns-home\dust\plugins"
+  File /r /x .git "${SCRIPTS}\..\plugins\*.*"
   SetOverwrite on
 SectionEnd
 !endif

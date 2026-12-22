@@ -15,8 +15,8 @@ static DWORD WINAPI listen_thread(LPVOID arg) {
     for (;;) {
         sn_control_t c;
         int got = recv(s, (char *)&c, sizeof(c), 0);
-        if (got == (int)sizeof(c) && c.kind >= SN_KEY && c.kind <= SN_RESET) {
-            if ((c.kind == SN_KEY || c.kind == SN_ENC) && (c.n < 1 || c.n > 3)) continue;
+        if (got == (int)sizeof(c) && c.kind >= SN_KEY && c.kind <= SN_NUDGE) {
+            if ((c.kind == SN_KEY || c.kind == SN_ENC || c.kind == SN_NUDGE) && (c.n < 1 || c.n > 3)) continue;
             on_control(c.kind, c.n, c.value);
         }
     }

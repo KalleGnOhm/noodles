@@ -291,11 +291,22 @@ struct Labels : TransparentWidget {
 
 struct NoodlesWidget : ModuleWidget {
     double retryAt = 0;
+    NornsPanel *norns = NULL;
+
+    // the computer keys, while the mouse is over the module (Backspace then is K2, not delete)
+    void onHoverKey(const HoverKeyEvent &e) override {
+        if (norns && norns->type(e.key, e.action, e.mods)) {
+            e.consume(this);
+            return;
+        }
+        ModuleWidget::onHoverKey(e);
+    }
 
     NoodlesWidget(Noodles *module) {
         setModule(module);
         setPanel(createPanel(asset::plugin(pluginInstance, "res/Noodles.svg")));
         NornsPanel *panel = new NornsPanel;
+        norns = panel;
         panel->inRack = module != NULL;
         panel->box.size = Vec(box.size.x, mm2px(85.f));
         addChild(panel);

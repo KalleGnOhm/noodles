@@ -86,7 +86,9 @@ std::map<std::string, midi_port> midi_ports_list(void) {
     }
     for (UINT i = 0; i < midiOutGetNumDevs(); i++) {
         MIDIOUTCAPSW caps;
-        if (midiOutGetDevCapsW(i, &caps, sizeof(caps)) == MMSYSERR_NOERROR) {
+        // Windows' own software synth is left out: a send to it can hang in the driver
+        if (midiOutGetDevCapsW(i, &caps, sizeof(caps)) == MMSYSERR_NOERROR && caps.wTechnology != MOD_SWSYNTH &&
+            wcscmp(caps.szPname, L"Microsoft GS Wavetable Synth") != 0) {
             add_port(ports, utf8(caps.szPname), (int)i, false);
         }
     }

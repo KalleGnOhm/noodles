@@ -106,6 +106,7 @@ if(EXISTS ${VST3_SDK}/public.sdk/source/vst/vstsinglecomponenteffect.cpp)
     ${W}/include ${CAIRO_STATIC_INCLUDE_DIRS})
   target_compile_definitions(vst3 PRIVATE RELEASE=1 NDEBUG _WIN32_WINNT=0x0A00)
   target_link_libraries(vst3 PRIVATE ${CAIRO_STATIC_STATIC_LIBRARIES} iconv ws2_32 ole32 winmm shell32 advapi32)
+  target_compile_options(vst3 PRIVATE -O2) # its window is drawn on the DAW's own thread
   target_compile_definitions(vst3 PRIVATE CAIRO_WIN32_STATIC_BUILD SKIN_NO_SETUP)
   # all of the runtime inside: the DAW has no MSYS2 on its path
   target_link_options(vst3 PRIVATE -static)

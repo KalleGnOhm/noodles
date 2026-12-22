@@ -38,6 +38,7 @@ class RemoteView {
     ~RemoteView() {
         release();
         cairo_surface_destroy(oled_);
+        forget();
         if (sock_ != INVALID_SOCKET) closesocket(sock_);
         WSACleanup();
     }
@@ -90,30 +91,75 @@ class RemoteView {
                 screen = true;
             });
         }
-        skin_set_style(style);
         st.hover = SKIN_NONE;
 
-        flat_rgb(cr, FLAT_BG, 1);
-        cairo_paint(cr);
+        // drawing all of it takes tens of ms, so what has not changed is kept: the norns part
+        // without its screen, and the knobs, each redrawn only when turned
+        const int w = (int)(kWidth * scale_), top = (int)(kSkin * scale_);
+        if (!base_ || cairo_image_surface_get_width(base_) != w || cairo_image_surface_get_height(base_) != top) {
+            forget();
+            base_ = cairo_image_surface_create(CAIRO_FORMAT_RGB24, w, top);
+            strip_ = cairo_image_surface_create(CAIRO_FORMAT_RGB24, w, (int)(kHeight * scale_) - top + 1);
+        }
+        skin_set_style(style);
+        skin_state_t still = st; // st but for the encoders
+        memcpy(still.enc_ticks, st_.enc_ticks, sizeof(still.enc_ticks));
+        bool whole = !baseDrawn_ || memcmp(&still, &st_, sizeof(st)) || style != style_ || screen != screen_ || open != open_;
+        if (whole || memcmp(&st, &st_, sizeof(st))) {
+            cairo_t *b = cairo_create(base_);
+            if (!whole) { // only encoders turned: draw inside theirs
+                for (int i = 0; i < 3; i++) {
+                    if (st.enc_ticks[i] == st_.enc_ticks[i]) continue;
+                    double x, y, r;
+                    skin_enc_circle(&geom_, i, &x, &y, &r);
+                    cairo_rectangle(b, floor(x - r), floor(y - r), ceil(2 * r), ceil(2 * r));
+                }
+                cairo_clip(b);
+            }
+            flat_rgb(b, FLAT_BG, 1);
+            cairo_paint(b);
+            skin_draw_static(b, &geom_);
+            skin_draw_controls(b, &geom_, &st);
+            cairo_scale(b, scale_, scale_);
+            if (!screen) text(b, 302, 482, 16, "Noodles is not running - click here to start it", FLAT_SOFT);
+            arrow(b);
+            cairo_destroy(b);
+            st_ = st, style_ = style, screen_ = screen, open_ = open, baseDrawn_ = true;
+        }
         cairo_save(cr);
-        cairo_rectangle(cr, 0, 0, geom_.w, geom_.h);
+        cairo_rectangle(cr, 0, 0, w, top);
         cairo_clip(cr);
-        skin_draw_static(cr, &geom_);
-        skin_draw_controls(cr, &geom_, &st);
+        cairo_set_source_surface(cr, base_, 0, 0);
+        cairo_paint(cr);
         if (screen) skin_draw_oled(cr, &geom_, oled_);
         cairo_restore(cr);
+        if (!open) return;
 
-        cairo_save(cr);
-        cairo_scale(cr, scale_, scale_);
-        if (!screen) text(cr, 302, 482, 16, "Noodles is not running - click here to start it", FLAT_SOFT);
-        char line[48];
-        snprintf(line, sizeof(line), "SAFETY BUFFER  %u", buffer);
-        arrow(cr);
-        if (open) {
-            text(cr, kWidth - 110, kSkin + 12, 13, line, FLAT_DIM);
-            for (int k = 0; k < kKnobs; k++) knob(cr, k, knobs[k]);
+        const bool all = !stripDrawn_ || buffer != buffer_;
+        cairo_t *c = cairo_create(strip_);
+        cairo_translate(c, 0, -top);
+        cairo_scale(c, scale_, scale_);
+        if (all) {
+            flat_rgb(c, FLAT_BG, 1);
+            cairo_paint(c);
+            char line[48];
+            snprintf(line, sizeof(line), "SAFETY BUFFER  %u", buffer);
+            text(c, kWidth - 110, kSkin + 12, 13, line, FLAT_DIM);
         }
-        cairo_restore(cr);
+        for (int k = 0; k < kKnobs; k++) {
+            if (!all && knobs[k] == knobs_[k]) continue;
+            if (!all) {
+                cairo_rectangle(c, knobX(k) - 56, knobY(k) - 55, 112, 110);
+                flat_rgb(c, FLAT_BG, 1);
+                cairo_fill(c);
+            }
+            knob(c, k, knobs[k]);
+            knobs_[k] = knobs[k];
+        }
+        cairo_destroy(c);
+        buffer_ = buffer, stripDrawn_ = true;
+        cairo_set_source_surface(cr, strip_, 0, top);
+        cairo_paint(cr);
     }
 
     // x, y in pixels from here on
@@ -165,6 +211,29 @@ class RemoteView {
 
     bool holding() const { return key_ || drag_ || fader_; }
 
+    // a computer key, Windows' VK_*; true: it is one of norns' and norns is there for it
+    bool key(int vk, bool down, bool repeat, bool shift) {
+        int code = vk == VK_RETURN ? SN_CODE_ENTER : vk == VK_ESCAPE ? SN_CODE_ESC : vk == VK_BACK ? SN_CODE_BACKSPACE
+                 : vk == VK_UP ? SN_CODE_UP : vk == VK_DOWN ? SN_CODE_DOWN : vk == VK_LEFT ? SN_CODE_LEFT
+                 : vk == VK_RIGHT ? SN_CODE_RIGHT : vk == VK_SPACE || (vk >= '0' && vk <= 'Z') ? vk : 0;
+        int n = 0, dir = 0, kind = sn_computer_key(code, &n, &dir);
+        if (!kind || !running()) return false;
+        if (kind == SN_NUDGE) {
+            if (down) send(SN_NUDGE, n, shift ? dir * 5 : dir);
+        } else if (down ? !repeat : (keys_ >> n & 1)) {
+            send(SN_KEY, n, down);
+            keys_ = down ? keys_ | 1 << n : keys_ & ~(1 << n);
+        }
+        return true;
+    }
+
+    // the window lost the keyboard: let go of what it holds
+    void releaseKeys() {
+        for (int n = 1; n <= 3; n++)
+            if (keys_ >> n & 1) send(SN_KEY, n, 0);
+        keys_ = 0;
+    }
+
     void release() {
         if (key_) send(SN_KEY, key_, 0);
         key_ = drag_ = 0;
@@ -177,12 +246,27 @@ class RemoteView {
         if (c == SKIN_FADER || c == SKIN_MUTE) {
             send(SN_STEP, 0, notches);
         } else {
-            send(SN_ENC, c >= SKIN_E1 && c <= SKIN_E3 ? c - SKIN_E1 + 1 : skin_nearest_enc(&geom_, x, y), notches);
+            const int n = c >= SKIN_E1 && c <= SKIN_E3 ? c - SKIN_E1 + 1 : skin_nearest_enc(&geom_, x, y);
+            send(SN_ENC, n, notches);
         }
         return true;
     }
 
   private:
+    void forget() {
+        if (base_) cairo_surface_destroy(base_);
+        if (strip_) cairo_surface_destroy(strip_);
+        base_ = strip_ = NULL;
+        baseDrawn_ = stripDrawn_ = false;
+    }
+
+    cairo_surface_t *base_ = NULL, *strip_ = NULL;
+    skin_state_t st_ = {};
+    double knobs_[kKnobs] = {};
+    unsigned buffer_ = 0;
+    int style_ = 0;
+    bool screen_ = false, open_ = false, baseDrawn_ = false, stripDrawn_ = false;
+
     static constexpr int kArrowX = kWidth - 50, kArrowY = kSkin - 48;
 
     // down: there is more under here; up: put it away
@@ -278,5 +362,5 @@ class RemoteView {
     float scale_ = 1, last_ = 0;
     uint32_t drawn_ = 0;
     bool wasRunning_ = false, fader_ = false;
-    int key_ = 0, drag_ = 0;
+    int key_ = 0, drag_ = 0, keys_ = 0; // keys_: bit n, K n held by the keyboard
 };

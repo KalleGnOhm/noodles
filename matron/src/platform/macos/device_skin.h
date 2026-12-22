@@ -97,7 +97,8 @@ extern void skin_geom(int w, int h, skin_geom_t *g);
 extern int skin_hit(const skin_geom_t *g, double x, double y);
 
 // centre of the encoder nearest to device pixel x/y: 1-3
-extern int skin_nearest_enc(const skin_geom_t *g, double x, double y);
+extern void skin_enc_circle(const skin_geom_t *g, int i, double *x, double *y, double *r);
+int skin_nearest_enc(const skin_geom_t *g, double x, double y);
 
 // the OUT fader's value (0-1) for the pointer at device pixel height y
 extern double skin_fader_value(const skin_geom_t *g, double y);

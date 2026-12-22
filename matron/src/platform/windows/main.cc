@@ -15,6 +15,7 @@
 #include <atomic>
 #include "event_types.h"
 #include "events.h"
+#include "midi_ports.h"
 
 static int norns_argc;
 static char **norns_argv;
@@ -72,6 +73,7 @@ int main(int argc, char **argv) {
     pthread_t tid;
     pthread_create(&tid, NULL, norns_thread, NULL);
     sdl_bridge_run();
-    // the window was closed
+    // the window was closed. Windows' MIDI driver can hang on a process that leaves with ports open
+    noodles_midi_close();
     exit(0);
 }
