@@ -6,6 +6,7 @@
 #include <atomic>
 #include <cmath>
 
+#include "cc.hpp"
 #include "link.h"
 #include "panel.hpp"
 
@@ -43,7 +44,7 @@ struct Noodles : Module {
 
     // modulation into norns: input n is CC n (from 1), its fine part CC n + 32
     static const int MODS = 4;
-    int modSent[MODS] = {-1, -1, -1, -1};
+    int modSent[CC_KNOBS]; // per CC: the jacks are the first four, "Noodles CC" has all sixteen
     bool bipolar = false; // -5..5 V over the whole range, not 0..10 V
     bool wasUp = false;
     float modWait = 0; // seconds until the next send
@@ -73,6 +74,7 @@ struct Noodles : Module {
         configOutput(VEL_OUT, "Velocity from norns");
         for (int k = 0; k < MODS; k++) configInput(MOD1 + k, string::f("Modulation %d (CC %d)", k + 1, k + 1));
         for (int &h : held) h = -1;
+        std::fill(modSent, modSent + CC_KNOBS, -1);
     }
 
     ~Noodles() {
@@ -115,14 +117,30 @@ struct Noodles : Module {
         }
     }
 
+    // the "Noodles CC" touching this module, on the right or else on the left
+    Module *knobs() {
+        if (rightExpander.module && rightExpander.module->model == modelNoodlesCC) return rightExpander.module;
+        if (leftExpander.module && leftExpander.module->model == modelNoodlesCC) return leftExpander.module;
+        return NULL;
+    }
+
+    // a patched MOD jack has its CC, otherwise the expander's knob of that number
     void modsIn() {
-        for (int k = 0; k < MODS; k++) {
-            if (!inputs[MOD1 + k].isConnected()) {
+        Module *cc = knobs();
+        for (int k = 0; k < CC_KNOBS; k++) {
+            float v;
+            const bool jack = k < MODS && inputs[MOD1 + k].isConnected();
+            if (jack) {
+                v = (inputs[MOD1 + k].getVoltage() + (bipolar ? 5.f : 0.f)) / 10.f;
+            } else if (cc) {
+                v = cc->params[k].getValue();
+                // a knob nobody has turned leaves the script's setting alone
+                if (modSent[k] < 0 && v <= 0) modSent[k] = 0;
+            } else {
                 modSent[k] = -1;
                 continue;
             }
-            float v = inputs[MOD1 + k].getVoltage() + (bipolar ? 5.f : 0.f);
-            int fine = (int)std::round(clamp(v / 10.f, 0.f, 1.f) * 16383.f);
+            int fine = (int)std::round(clamp(v, 0.f, 1.f) * 16383.f);
             if (fine == modSent[k]) continue;
             modSent[k] = fine;
             send(0xb0, k + 1, fine >> 7); // the coarse part first
@@ -223,7 +241,7 @@ struct Noodles : Module {
                 std::fill(outR, outR + block, 0.f);
             }
             lights[LINK_LIGHT].setBrightness(up ? 1.f : 0.f);
-            if (up && !wasUp) std::fill(modSent, modSent + MODS, -1); // a new norns: tell it again
+            if (up && !wasUp) std::fill(modSent, modSent + CC_KNOBS, -1); // a new norns: tell it again
             wasUp = up;
             // 50 times a second: norns redraws for every value, and more than that piles up
             modWait -= block * args.sampleTime;
@@ -338,10 +356,28 @@ struct NoodlesWidget : ModuleWidget {
         ModuleWidget::step();
     }
 
+    // beside this one, to the right if there is room to push the others along
+    void addExpander() {
+        engine::Module *m = modelNoodlesCC->createModule();
+        APP->engine->addModule(m);
+        ModuleWidget *w = modelNoodlesCC->createModuleWidget(m);
+        APP->scene->rack->updateModuleOldPositions();
+        APP->scene->rack->addModule(w);
+        APP->scene->rack->setModulePosForce(w, box.pos.plus(Vec(box.size.x, 0)));
+        history::ComplexAction *h = new history::ComplexAction;
+        h->name = "add Noodles CC";
+        history::ModuleAdd *added = new history::ModuleAdd;
+        added->setModule(w);
+        h->push(added);
+        h->push(APP->scene->rack->getModuleDragAction()); // the ones that moved
+        APP->history->push(h);
+    }
+
     void appendContextMenu(Menu *menu) override {
         Noodles *m = dynamic_cast<Noodles *>(module);
         if (!m) return;
         menu->addChild(new MenuSeparator);
+        menu->addChild(createMenuItem("Add CC expander (16 knobs)", "", [=]() { addExpander(); }, m->knobs() != NULL));
         menu->addChild(createIndexSubmenuItem(
             "Clock pulses per beat", {"1", "2", "4", "24"},
             [=]() { return m->ppqn == 1 ? 0 : m->ppqn == 2 ? 1 : m->ppqn == 4 ? 2 : 3; },
@@ -371,8 +407,10 @@ struct NoodlesWidget : ModuleWidget {
 };
 
 Model *modelNoodles = createModel<Noodles, NoodlesWidget>("Noodles");
+Model *modelNoodlesCC = createModel<NoodlesCC, NoodlesCCWidget>("NoodlesCC");
 
 void init(Plugin *p) {
     pluginInstance = p;
     p->addModel(modelNoodles);
+    p->addModel(modelNoodlesCC);
 }

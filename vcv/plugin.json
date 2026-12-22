@@ -11,6 +11,12 @@
       "name": "Noodles",
       "description": "Audio, MIDI and clock to and from Noodles running on the same computer",
       "tags": ["External", "Effect", "MIDI"]
+    },
+    {
+      "slug": "NoodlesCC",
+      "name": "Noodles CC",
+      "description": "Sixteen knobs for Noodles: CC 1-16, beside the Noodles module",
+      "tags": ["Expander", "Controller", "MIDI"]
     }
   ]
 }
