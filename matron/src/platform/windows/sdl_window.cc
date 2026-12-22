@@ -20,6 +20,7 @@
 #include "events.h"
 #include "jack_client.h"
 #include "grid_mirror.h"
+#include "hw_norns.h"
 #include "remote_win.h"
 #include "send_win.h"
 #include "settings_win.h"
@@ -141,11 +142,24 @@ void sdl_bridge_show_control(int kind, int n, int value) {
     SDL_PushEvent(&ev);
 }
 
-static void post_key(int n, int z) {
+// post_key and post_enc are this window's mouse and keyboard: with "Control the hardware
+// norns" on, they go there. the plugin and the Rack module stay with this norns (post_*_here)
+static void post_key_here(int n, int z) {
     union event_data *ev = event_data_new(EVENT_KEY);
     ev->key.n = n;
     ev->key.val = z;
     event_post(ev);
+}
+
+static void post_key(int n, int z) {
+    if (hw_state() != HW_ON) {
+        post_key_here(n, z);
+        return;
+    }
+    hw_key(n, z);
+    // this norns does not hear of it, so the drawn key is pressed here
+    if (n >= 1 && n <= 3) skin.key_down[n - 1] = z != 0;
+    redraw();
 }
 
 //--- the virtual grid window (the window thread, except grid_changed)
@@ -545,20 +559,34 @@ static bool grid_handle(const SDL_Event &ev) {
     return true;
 }
 
-static void post_enc(int n, int delta) {
+static void post_enc_here(int n, int delta) {
     union event_data *ev = event_data_new(EVENT_ENC);
     ev->enc.n = n;
     ev->enc.delta = delta;
     event_post(ev);
 }
 
+static void post_enc(int n, int delta) {
+    if (hw_state() != HW_ON) {
+        post_enc_here(n, delta);
+        return;
+    }
+    if (n > 10) {
+        hw_nudge(n - 10, delta); // handle_key turns the drawn knob
+    } else {
+        hw_enc(n, delta);
+        if (n >= 1 && n <= 3) skin.enc_ticks[n - 1] += delta;
+        redraw();
+    }
+}
+
 // K1-K3 and E1-E3 from the plugin's window (remote_win.c's thread)
 static void remote_control(int kind, int n, int value) {
     if (kind == 1) { // SN_KEY
-        post_key(n, value != 0);
+        post_key_here(n, value != 0);
         sdl_bridge_show_control(SDL_BRIDGE_SHOW_KEY, n, value != 0);
     } else if (kind == 2) { // SN_ENC
-        post_enc(n, value);
+        post_enc_here(n, value);
         sdl_bridge_show_control(SDL_BRIDGE_SHOW_ENC, n, value);
     } else {
         sdl_bridge_show_control(100 + kind, n, value); // REMOTE
@@ -726,6 +754,7 @@ static void button_press(int c) {
             SDL_GetWindowWMInfo(the_window, &info) && settings_menu(info.info.win.window, &controller, &script);
         if (script == 1) run_lua("_norns.send_loaded_script()");
         if (script == 2) get_script();
+        if (script == 3) hw_switch(hw_state() == HW_OFF);
         if (!controller.empty()) {
             // a long bracket, so that no name needs escaping
             run_lua(("_norns.midi_controller([==[" + controller + "]==])").c_str());
@@ -785,6 +814,32 @@ static void handle_key(const SDL_KeyboardEvent *k) {
     }
 }
 
+static Uint32 hw_event;
+
+// any thread
+static void hw_changed(int now, bool failed) {
+    SDL_Event ev;
+    SDL_zero(ev);
+    ev.type = hw_event;
+    ev.user.code = now;
+    ev.user.data1 = (void *)(intptr_t)failed;
+    SDL_PushEvent(&ev);
+}
+
+static void show_hw(int now, bool failed) {
+    skin.toast = now == HW_ON           ? "CONTROLLING THE HARDWARE NORNS"
+                 : now == HW_CONNECTING ? "Connecting to the hardware norns..."
+                                        : NULL;
+    SDL_SetWindowTitle(the_window, now == HW_ON ? "Noodles - controlling the hardware norns" : "Noodles");
+    redraw();
+    if (failed) {
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Noodles",
+                                 "The hardware norns is not answering, so the knobs and keys are back with Noodles.\n\n"
+                                 "Check that it is switched on and on the same Wi-Fi.",
+                                 the_window);
+    }
+}
+
 // kinds above this are the plugin's clicks (SN_*), brought to the window thread
 static const int REMOTE = 100;
 
@@ -824,7 +879,7 @@ static void handle_show(int kind, int n, int value) {
         vpanes_arc_rack(value != 0);
         return;
     } else if (kind == REMOTE + 7) { // SN_NUDGE: as handle_key does
-        post_enc(n + 10, value);
+        post_enc_here(n + 10, value);
         skin.enc_ticks[n - 1] += value;
         stale = true;
         return;
@@ -866,7 +921,9 @@ void sdl_bridge_init(void) {
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
     if (SDL_Init(SDL_INIT_VIDEO) != 0) fprintf(stderr, "window: SDL_Init failed: %s\n", SDL_GetError());
-    create_event = SDL_RegisterEvents(4);
+    create_event = SDL_RegisterEvents(5);
+    hw_event = create_event + 4;
+    hw_listen(hw_changed);
     grid_event = create_event + 3;
     frame_event = create_event + 1;
     show_event = create_event + 2;
@@ -891,7 +948,9 @@ void sdl_bridge_run(void) {
         }
         // with the grid open, closing the norns window is not yet SDL_QUIT
         if (ev.type == SDL_WINDOWEVENT && ev.window.event == SDL_WINDOWEVENT_CLOSE) return;
-        if (ev.type == create_event) {
+        if (ev.type == hw_event) {
+            show_hw(ev.user.code, ev.user.data1 != NULL);
+        } else if (ev.type == create_event) {
             int w, h;
             skin_units(&w, &h);
             SDL_Window *win = SDL_CreateWindow("Noodles", SDL_WINDOWPOS_CENTERED,

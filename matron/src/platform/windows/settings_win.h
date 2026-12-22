@@ -8,7 +8,7 @@
 
 // true: something was chosen and saved, Noodles has to close so that it starts again.
 // *controller is the MIDI device picked for port 1, which needs no restart; *script is 1 for
-// "send this script to norns", 2 for "get a script from norns"
+// "send this script to norns", 2 for "get a script from norns", 3 for "control the hardware norns"
 bool settings_menu(HWND owner, std::string *controller, int *script);
 
 // the device on MIDI port 1 (lua/core/midi.lua), to tick it in the menu

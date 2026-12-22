@@ -62,11 +62,12 @@ struct NornsPanel : rack::widget::OpaqueWidget {
             {SKIN_PAGE1 + 1, 23.90f, 14.00f, 11.20f, 7.60f, "TAPE"},
             {SKIN_PAGE1 + 2, 36.20f, 14.00f, 11.20f, 7.60f, "HOME"},
             {SKIN_PAGE1 + 3, 48.50f, 14.00f, 11.20f, 7.60f, "PARAMS"},
-            {SKIN_MIC, 62.50f, 14.00f, 11.20f, 7.60f, "MIC"},
-            {SKIN_GRID, 74.80f, 14.00f, 11.20f, 7.60f, "GRID"},
-            {SKIN_ARC, 87.10f, 14.00f, 11.20f, 7.60f, "ARC"},
-            {SKIN_KEYS, 99.40f, 14.00f, 11.20f, 7.60f, "KEYS"},
-            {SKIN_CROW, 111.70f, 14.00f, 11.20f, 7.60f, "CROW"},
+            // no MIC: the module has IN L and IN R. the four in the middle, the same space
+            // on both sides
+            {SKIN_GRID, 69.00f, 14.00f, 11.20f, 7.60f, "GRID"},
+            {SKIN_ARC, 81.30f, 14.00f, 11.20f, 7.60f, "ARC"},
+            {SKIN_KEYS, 93.60f, 14.00f, 11.20f, 7.60f, "KEYS"},
+            {SKIN_CROW, 105.90f, 14.00f, 11.20f, 7.60f, "CROW"},
             {SKIN_MAIDEN, 126.40f, 14.00f, 12.60f, 7.60f, "MAIDEN"},
             {SKIN_MANUAL, 140.10f, 14.00f, 12.60f, 7.60f, "MANUAL"},
             {SKIN_K1 + 0, 11.25f, 27.00f, 10.50f, 10.50f, "K1"},

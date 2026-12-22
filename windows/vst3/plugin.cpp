@@ -41,6 +41,16 @@ int seven(float v) {
     return n < 0 ? 0 : n > 127 ? 127 : n;
 }
 
+// REAPER's own calls, as in its SDK's reaper_vst3_interfaces.h (github.com/justinfrankel/reaper-sdk).
+// other hosts do not answer to this
+class IReaperHostApplication : public FUnknown {
+  public:
+    virtual void *PLUGIN_API getReaperApi(const char *funcname) = 0;
+    virtual void *PLUGIN_API getReaperParent(uint32 what) = 0; // 1: the track
+    virtual void *PLUGIN_API reaperExtended(uint32 call, void *a, void *b, void *c) = 0;
+};
+const TUID kReaperHost = INLINE_UID(0x79655E36, 0x77EE4267, 0xA573FEF7, 0x4912C27C);
+
 class Verdandi : public SingleComponentEffect, public IMidiMapping {
   public:
     explicit Verdandi(bool instrument) : instrument_(instrument) {}
@@ -135,6 +145,7 @@ class Verdandi : public SingleComponentEffect, public IMidiMapping {
             bridge_.start(processSetup.sampleRate, (uint32_t)processSetup.maxSamplesPerBlock,
                           port ? (uint16_t)atoi(port) : NB_PORT);
             reported_ = bridge_.latencyFrames();
+            runTrackLive();
         }
         return SingleComponentEffect::setActive(state);
     }
@@ -229,6 +240,25 @@ class Verdandi : public SingleComponentEffect, public IMidiMapping {
     REFCOUNT_METHODS(SingleComponentEffect)
 
   private:
+    // REAPER renders a track that plays audio ahead of time, in bursts, and norns runs beside
+    // it in real time: it glitches. so "Prevent anticipative FX" is ticked on our track
+    void runTrackLive() {
+        if (live_) return;
+        IReaperHostApplication *reaper = nullptr;
+        if (!hostContext || hostContext->queryInterface(kReaperHost, (void **)&reaper) != kResultOk || !reaper) return;
+        typedef void *(*TrackInfo)(void *track, const char *name, void *value);
+        TrackInfo info = (TrackInfo)reaper->getReaperApi("GetSetMediaTrackInfo");
+        void *track = reaper->getReaperParent(1);
+        int *flags = info && track ? (int *)info(track, "I_PERFFLAGS", nullptr) : nullptr;
+        if (flags) {
+            int now = *flags | 2; // 2: no anticipative FX
+            if (now != *flags) info(track, "I_PERFFLAGS", &now);
+            live_ = true;
+        }
+        reaper->release();
+    }
+    bool live_ = false;
+
     static constexpr int32 kMaxBlock = 8192;
 
     static void CALLBACK onTimer(HWND window, UINT, UINT_PTR, DWORD) {

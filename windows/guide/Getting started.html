@@ -96,8 +96,11 @@ press <b>SETUP</b> in the Noodles window.</p>
   <li><b>CC 1-16</b>: automate them, then assign in <b>PARAMETERS &gt; MAP</b>.</li>
   <li><b>Safety buffer</b>: raise it if the sound crackles.</li>
 </ol>
+<p><b>In Reaper, on the track with Noodles:</b> right-click the track, open <b>Track performance options</b> and tick
+<b>Prevent anticipative FX</b>. The plugin ticks it for you; check it if you hear glitches. Without it the sound glitches when the track plays
+audio, because Reaper works ahead and norns cannot: a bigger buffer does not help.</p>
 <p>Add <b>Noodles</b> (instrument) or <b>Noodles FX</b> (effect) to a track; rescan plugins if they are not listed.
-Loading it starts Noodles. Use the same sample rate in both. In Reaper, turn on <b>Prevent anticipative FX</b> for the track.
+Loading it starts Noodles. Use the same sample rate in both.
 The computer keys work too: click the plugin first (<code>1 2 3</code>, <code>Q W</code>, <code>A S</code>, <code>Z X</code>, arrows, Enter, Esc). If Reaper keeps the keys, right-click the plugin in the FX list and pick <b>Send all keyboard input to plug-in</b>.
 Notes from the track reach the script by themselves, next to your own controller. For tempo sync set <b>PARAMETERS &gt; CLOCK &gt; source &gt; host</b>.</p>
 
@@ -121,6 +124,7 @@ LEARN in <b>PARAMETERS &gt; MAP</b>. Right-click the module for the -5 to 5 V ra
   <tr><td>A script is silent</td><td>Look in <b>PARAMS &gt; EDIT</b> for an engine or output setting. Some scripts send MIDI instead when they find a controller.</td></tr>
   <tr><td>No sound at all</td><td>Check <b>MUTE</b> and <b>OUT</b>, then the soundcard in <b>SETUP</b>.</td></tr>
   <tr><td>Crackles</td><td>Give your soundcard driver and <b>SETUP</b> the same buffer; try 512.</td></tr>
+  <tr><td>Glitches in Reaper when the track plays a sample</td><td>Tick <b>Prevent anticipative FX</b> in the track's <b>Track performance options</b>.</td></tr>
   <tr><td>"already running"</td><td>Close the other copy; if none is visible, restart the PC.</td></tr>
   <tr><td>Grid stays dark</td><td>Close serialosc, then <b>SYSTEM &gt; DEVICES &gt; GRID</b>, port 1.</td></tr>
   <tr><td>Anything else</td><td>The logs are in the <code>norns-home</code> folder (<code>norns.log</code>, <code>sclang.log</code>).</td></tr>

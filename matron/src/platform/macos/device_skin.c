@@ -72,11 +72,21 @@ typedef struct {
 } button_t;
 static const button_t buttons[] = {
     {77, "MIX"}, {146, "TAPE"}, {215, "HOME"}, {284, "PARAMS"}, // SKIN_PAGE1..4
+#ifdef SKIN_NO_SETUP
+    // the DAW plugin: the track feeds norns, so no MIC (put where it is neither seen nor
+    // hit), and the other four in the middle, the same space on both sides
+    {-1000, "MIC"},
+    {405, "GRID"},
+    {474, "ARC"},
+    {543, "KEYS"},
+    {612, "CROW"},
+#else
     {370.5, "MIC"},
     {439.5, "GRID"},
     {508.5, "ARC"},
     {577.5, "KEYS"},
     {646.5, "CROW"}, // SKIN_MIC..CROW
+#endif
     {733, "MAIDEN"},
     {802, "MANUAL"}, // SKIN_MAIDEN, MANUAL
 };
