@@ -16,6 +16,12 @@
 
 #include <string>
 
+#include <SDL2/SDL_syswm.h>
+#include <windows.h>
+
+#include "event_types.h"
+#include "events.h"
+
 #include "device_list.h"
 #include "midi_ports.h"
 #include "remote_win.h"
@@ -25,6 +31,7 @@
 #include "vgrid_win.h"
 #include "vkeys_skin.h"
 #include "vpanes.h"
+#include "hw_norns.h"
 
 namespace {
 
@@ -139,6 +146,10 @@ void arc_redraw(void) {
     uint8_t ring[VARC_RINGS][VARC_LEDS];
     int intensity;
     vgrid_rings(arc, ring, &intensity);
+    if (hw_state() == HW_ON) { // the hardware norns' script's
+        hw_arc_read(ring);
+        intensity = 15;
+    }
     static_assert(sizeof ring == 256, "the module expects 4 x 64");
     remote_arc(&ring[0][0], intensity);
     cairo_t *cr = pane_begin(&arc_pane);
@@ -152,7 +163,8 @@ void arc_push(int n, int down) {
     int bit = 1 << n;
     if (!!(arc_pushed & bit) == !!down) return;
     arc_pushed ^= bit;
-    vgrid_enc_key(arc, n, down);
+    if (hw_state() == HW_ON) hw_arc_key(n, down);
+    else vgrid_enc_key(arc, n, down);
     arc_redraw();
 }
 
@@ -161,7 +173,8 @@ void arc_turn(int n, double ticks) {
     int t = (int)arc_acc[n];
     if (t) {
         arc_acc[n] -= t;
-        vgrid_enc(arc, n, t);
+        if (hw_state() == HW_ON) hw_arc_turn(n, t);
+        else vgrid_enc(arc, n, t);
         arc_turns[n] += t / ARC_TICKS_PER_TURN;
         arc_redraw();
     }
@@ -178,6 +191,7 @@ void arc_unplug(void) {
 }
 
 void arc_plug(void) {
+    if (hw_state() == HW_ON) hw_sim();
     if (arc) return;
     arc = vgrid_open_arc(ARC_NAME, VARC_RINGS, post_redraw, &arc_pending);
     dev_list_add(DEV_TYPE_MONOME, vgrid_path(arc), strdup(ARC_NAME), NULL);
@@ -200,10 +214,48 @@ void arc_open(SDL_Window *main_window, double scale) {
     arc_redraw();
 }
 
+// right click beside the rings: which knob of a MIDI controller turns each one
+// (lua/core/menu.lua learns and keeps them)
+void arc_midi_menu(void) {
+    SDL_SysWMinfo info;
+    SDL_VERSION(&info.version);
+    if (!SDL_GetWindowWMInfo(arc_pane.win, &info)) return;
+    HWND hwnd = info.info.win.window;
+    HMENU menu = CreatePopupMenu();
+    AppendMenuA(menu, MF_STRING | MF_GRAYED, 0, "MIDI: click, then turn or press the control");
+    for (int n = 0; n < VARC_RINGS; n++) {
+        HMENU ring = CreatePopupMenu();
+        AppendMenuA(ring, MF_STRING, 10 + n, "Learn an endless (relative) knob");
+        AppendMenuA(ring, MF_STRING, 20 + n, "Learn a normal knob");
+        AppendMenuA(ring, MF_STRING, 30 + n, "Learn the push button");
+        char name[16];
+        snprintf(name, sizeof(name), "Ring %d", n + 1);
+        AppendMenuA(menu, MF_POPUP, (UINT_PTR)ring, name);
+    }
+    AppendMenuA(menu, MF_SEPARATOR, 0, NULL);
+    AppendMenuA(menu, MF_STRING, 1, "Back to CC 17-20 (turn) and 21-24 (push)");
+    POINT at;
+    GetCursorPos(&at);
+    SetForegroundWindow(hwnd);
+    const int picked = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, at.x, at.y, 0, hwnd, NULL);
+    DestroyMenu(menu);
+    if (!picked) return;
+    char line[64];
+    if (picked == 1) snprintf(line, sizeof(line), "_norns.arc_midi_reset()");
+    else snprintf(line, sizeof(line), "_norns.arc_learn(%d, %d)", picked % 10 + 1, picked / 10);
+    union event_data *ev = event_data_new(EVENT_EXEC_CODE_LINE);
+    ev->exec_code_line.line = strdup(line);
+    event_post(ev);
+}
+
 // left drag on a knob turns it, up for clockwise; right button (or ctrl + left) pushes it
 void arc_button(const SDL_MouseButtonEvent &b) {
     int n = varc_skin_hit(&arc_geom, b.x, b.y);
     bool down = b.type == SDL_MOUSEBUTTONDOWN;
+    if (n < 0 && down && b.button == SDL_BUTTON_RIGHT) {
+        arc_midi_menu();
+        return;
+    }
     if (b.button == SDL_BUTTON_LEFT && down && !(SDL_GetModState() & KMOD_CTRL)) {
         if (n >= 0 && arc_drag < 0) {
             arc_drag = n;
@@ -595,4 +647,14 @@ bool vpanes_handle(const SDL_Event &ev) {
         return false; // keys over the arc or crow drive norns, as over the norns window
     }
     return true;
+}
+
+void vpanes_hw(void) {
+    if (!arc) return;
+    if (hw_state() == HW_ON) hw_sim();
+    arc_redraw();
+}
+
+void vpanes_arc_changed(void) {
+    post_redraw(&arc_pending);
 }

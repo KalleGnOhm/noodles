@@ -20,3 +20,6 @@ void vpanes_lit(skin_state_t *skin);
 void vpanes_arc_rack(bool wanted);
 void vpanes_arc_turn(int ring, int ticks);
 void vpanes_arc_push(int ring, bool down);
+// HARD went on or off; and the hardware's arc lit something (any thread)
+void vpanes_hw(void);
+void vpanes_arc_changed(void);

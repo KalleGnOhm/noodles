@@ -714,6 +714,15 @@ void w_init(void) {
         hw_knob((int)luaL_checkinteger(l, 1), luaL_checkstring(l, 2));
         return 0;
     });
+    // a MIDI controller turning or pushing the virtual arc (100 + SN_ARC_ENC / SN_ARC_KEY)
+    lua_register_norns("window_arc_turn", [](lua_State *l) -> int {
+        sdl_bridge_show_control(110, (int)luaL_checkinteger(l, 1) - 1, (int)luaL_checkinteger(l, 2));
+        return 0;
+    });
+    lua_register_norns("window_arc_push", [](lua_State *l) -> int {
+        sdl_bridge_show_control(111, (int)luaL_checkinteger(l, 1) - 1, (int)luaL_checkinteger(l, 2));
+        return 0;
+    });
     lua_register_norns("show_controller", [](lua_State *l) -> int {
         settings_controller_now(luaL_checkstring(l, 1));
         return 0;

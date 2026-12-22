@@ -541,6 +541,106 @@ _norns.window_knob = function(knob, v)
   end
 end
 
+-- the virtual arc's rings from a MIDI controller: CC 17-20 turn (endless knobs, two's
+-- complement) and 21-24 push, unless others were learned. only while that arc is there, so
+-- scripts keep those CCs otherwise. kept in dust/data/noodles_arc_midi.txt
+local arc_map, arc_learning, arc_last = nil, nil, {}
+local ARC_TICKS, ARC_STEP = 4, 8 -- arc ticks for one step of an endless and of a normal knob
+
+local function arc_defaults()
+  local map = {}
+  for n = 1, 4 do
+    map[n] = {turn = {0xb0, 16 + n}, endless = true, push = {0xb0, 20 + n}}
+  end
+  return map
+end
+
+local function arc_file()
+  return _path.data .. "noodles_arc_midi.txt"
+end
+
+local function arc_load()
+  if arc_map then return arc_map end
+  arc_map = arc_defaults()
+  local f = io.open(arc_file())
+  if f then
+    for line in f:lines() do
+      local n, ts, tc, e, ps, pc = line:match("^(%d) (%d+) (%d+) (%d) (%d+) (%d+)$")
+      if n then
+        arc_map[tonumber(n)] = {turn = {tonumber(ts), tonumber(tc)}, endless = e == "1", push = {tonumber(ps), tonumber(pc)}}
+      end
+    end
+    f:close()
+  end
+  return arc_map
+end
+
+local function arc_save()
+  local f = io.open(arc_file(), "w")
+  if not f then return end
+  for n, m in ipairs(arc_map) do
+    f:write(n, " ", m.turn[1], " ", m.turn[2], " ", m.endless and 1 or 0, " ", m.push[1], " ", m.push[2], "\n")
+  end
+  f:close()
+end
+
+-- what: 1 an endless knob, 2 a normal one, 3 the push button
+_norns.arc_learn = function(ring, what)
+  arc_load()
+  arc_learning = {ring = ring, what = what}
+end
+
+_norns.arc_midi_reset = function()
+  arc_map, arc_learning, arc_last = arc_defaults(), nil, {}
+  arc_save()
+end
+
+local function arc_there()
+  for _, d in pairs(arc.devices) do
+    if d.name:find("monome arc virtual", 1, true) then return true end
+  end
+  return false
+end
+
+-- true: the message was one of the arc's
+_norns.arc_midi = function(data)
+  local status, cc, v = data[1], data[2], data[3]
+  if not _norns.window_arc_turn or not status or status & 0xf0 ~= 0xb0 or not arc_there() then
+    return false
+  end
+  arc_load()
+  if arc_learning then
+    local m = arc_map[arc_learning.ring]
+    if arc_learning.what == 3 then
+      m.push = {status, cc}
+    else
+      m.turn, m.endless = {status, cc}, arc_learning.what == 1
+    end
+    arc_last[arc_learning.ring] = nil
+    arc_learning = nil
+    arc_save()
+    return true
+  end
+  for n, m in ipairs(arc_map) do
+    if status == m.turn[1] and cc == m.turn[2] then
+      local ticks = 0
+      if m.endless then
+        ticks = (v < 64 and v or v - 128) * ARC_TICKS
+      else
+        if arc_last[n] then ticks = (v - arc_last[n]) * ARC_STEP end
+        arc_last[n] = v
+      end
+      if ticks ~= 0 then _norns.window_arc_turn(n, ticks) end
+      return true
+    end
+    if status == m.push[1] and cc == m.push[2] then
+      _norns.window_arc_push(n, v >= 64 and 1 or 0)
+      return true
+    end
+  end
+  return false
+end
+
 -- index 0 takes the knob's parameter away
 _norns.knob_assign = function(knob, index)
   if _norns.hw_on and _norns.hw_on() then return hw_assign(knob, index) end

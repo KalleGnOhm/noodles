@@ -6,6 +6,7 @@
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 
 #include <deque>
@@ -33,6 +34,105 @@ const DWORD EVERY_MS = 30; // and straight after a knob or key
 // (the table makes the text quickly: gsub looks each pixel up without calling lua)
 const char ASK[] = "do local p=screen.peek(0,0,128,64) if p~=_noodles_p then _noodles_p=p local t={} "
                    "for i=0,15 do t[string.char(i)]=string.char(48+i) end print('NOODLES:'..p:gsub('.',t)) end end\n";
+
+// the lua that stands in for a grid and an arc, sent as one line (so: no comments in it)
+const char SIM[] = R"lua(
+if not _noodles_sim then
+  local S = {g = {}, a = {}, G = {}, A = {}}
+  _noodles_sim = S
+  for i = 1, 128 do S.g[i] = 0 end
+  for i = 1, 256 do S.a[i] = 0 end
+  local function lv(old, v, rel)
+    v = math.floor(rel and old + v or v)
+    return v < 0 and 0 or v > 15 and 15 or v
+  end
+  local function hex(t)
+    local o = {}
+    for i = 1, #t do o[i] = string.format("%x", t[i]) end
+    return table.concat(o)
+  end
+  function S.gp(force)
+    local s = hex(S.g)
+    if force or s ~= S.gs then S.gs = s print("NOODLEG:" .. s) end
+  end
+  function S.ap(force)
+    local s = hex(S.a)
+    if force or s ~= S.as then S.as = s print("NOODLEA:" .. s) end
+  end
+  local G, A = grid.vports[1], arc.vports[1]
+  for _, k in ipairs{"led", "all", "refresh"} do S.G[k], S.A[k] = G[k], A[k] end
+  S.A.segment = A.segment
+  G.led = function(self, x, y, v, rel)
+    local c, r = math.floor(x), math.floor(y)
+    if c >= 1 and c <= 16 and r >= 1 and r <= 8 then
+      local i = (r - 1) * 16 + c
+      S.g[i] = lv(S.g[i], v, rel)
+    end
+    S.G.led(self, x, y, v, rel)
+  end
+  G.all = function(self, v, rel)
+    for i = 1, 128 do S.g[i] = lv(S.g[i], v, rel) end
+    S.G.all(self, v, rel)
+  end
+  G.refresh = function(self) S.gp() S.G.refresh(self) end
+  local function ring(n, x, v, rel)
+    if n >= 1 and n <= 4 then
+      local i = (math.floor(n) - 1) * 64 + (math.floor(x) - 1) % 64 + 1
+      S.a[i] = lv(S.a[i], v, rel)
+    end
+  end
+  A.led = function(self, n, x, v, rel) ring(n, x, v, rel) S.A.led(self, n, x, v, rel) end
+  A.all = function(self, v, rel)
+    for i = 1, 256 do S.a[i] = lv(S.a[i], v, rel) end
+    S.A.all(self, v, rel)
+  end
+  A.segment = function(self, n, from, to, level, rel)
+    arc.segment({led = function(_, r, x, v, rl) ring(r, x, v, rl) end}, n, from, to, level, rel)
+    S.A.segment(self, n, from, to, level, rel)
+  end
+  A.refresh = function(self) S.ap() S.A.refresh(self) end
+end
+do
+  local S, G, A = _noodles_sim, grid.vports[1], arc.vports[1]
+  local function no() end
+  if not G.device then
+    S.gd = {led = no, all = no, refresh = no, rotation = no, intensity = no, tilt_enable = no, cols = 16, rows = 8}
+    G.device, G.cols, G.rows = S.gd, 16, 8
+  end
+  if not A.device then
+    S.ad = {led = no, all = no, refresh = no, segment = no, intensity = no}
+    A.device = S.ad
+  end
+end
+_noodles_sim.gp(true)
+_noodles_sim.ap(true)
+)lua";
+
+const char UNSIM[] = R"lua(
+if _noodles_sim then
+  local S, G, A = _noodles_sim, grid.vports[1], arc.vports[1]
+  for k, f in pairs(S.G) do G[k] = f end
+  for k, f in pairs(S.A) do A[k] = f end
+  if S.gd and G.device == S.gd then G.device, G.cols, G.rows = nil, 0, 0 end
+  if S.ad and A.device == S.ad then A.device = nil end
+  _noodles_sim = nil
+end
+)lua";
+
+std::string one_line(const char *lua) {
+    std::string s(lua);
+    for (char &ch : s) {
+        if (ch == '\n') ch = ' ';
+    }
+    return s + "\n";
+}
+
+// under lock
+bool sim_there;
+bool grid_down[128];
+uint8_t grid_lights[128], arc_lights[256];
+void (*grid_news)(void);
+void (*arc_news)(void);
 
 void tell(int now, bool failed) {
     if (listener) listener(now, failed);
@@ -118,10 +218,39 @@ void lists(std::string &got) {
     }
 }
 
+// the lights the stand-in printed: the mark, then a hex digit for each
+void lights(std::string &got, const char *mark, size_t count, uint8_t *to, void (*news)(void)) {
+    const size_t start = strlen(mark);
+    for (;;) {
+        const size_t at = got.find(mark);
+        if (at == std::string::npos) {
+            if (got.size() > start) got.erase(0, got.size() - start);
+            return;
+        }
+        got.erase(0, at);
+        uint8_t level[256];
+        size_t n = 0;
+        for (; n < count && start + n < got.size(); n++) {
+            const char h = got[start + n];
+            if (h >= '0' && h <= '9') level[n] = (uint8_t)(h - '0');
+            else if (h >= 'a' && h <= 'f') level[n] = (uint8_t)(h - 'a' + 10);
+            else break;
+        }
+        if (n < count && start + n == got.size()) return; // more to come
+        if (n == count) {
+            pthread_mutex_lock(&lock);
+            memcpy(to, level, count);
+            pthread_mutex_unlock(&lock);
+            if (news) news();
+        }
+        got.erase(0, start + n);
+    }
+}
+
 void *drain(void *arg) {
     Link *link = (Link *)arg;
     char buffer[2048];
-    std::string got, rest; // the same bytes, searched for pictures and for lists
+    std::string got, rest, keys, rings; // the same bytes, each searched for its own
     DWORD n;
     WINHTTP_WEB_SOCKET_BUFFER_TYPE type;
     while (WinHttpWebSocketReceive(link->socket, buffer, sizeof(buffer), &n, &type) == NO_ERROR &&
@@ -130,6 +259,10 @@ void *drain(void *arg) {
         rest.append(buffer, n);
         pictures(got);
         lists(rest);
+        keys.append(buffer, n);
+        rings.append(buffer, n);
+        lights(keys, "NOODLEG:", 128, grid_lights, grid_news);
+        lights(rings, "NOODLEA:", 256, arc_lights, arc_news);
     }
     pthread_mutex_lock(&lock);
     link->closed = true;
@@ -237,6 +370,10 @@ void hw_switch(bool on) {
         queue.clear();
         for (bool &h : held) h = false;
         for (std::string &knob : knobs) knob.clear();
+        sim_there = false;
+        for (bool &d : grid_down) d = false;
+        memset(grid_lights, 0, sizeof(grid_lights));
+        memset(arc_lights, 0, sizeof(arc_lights));
         pthread_t thread;
         if (pthread_create(&thread, NULL, run, (void *)(uintptr_t)turn) == 0) pthread_detach(thread);
         else state = HW_OFF;
@@ -246,6 +383,12 @@ void hw_switch(bool on) {
             if (held[n]) line("_norns.key(%d, %d)\n", n, 0);
             held[n] = false;
         }
+        for (int i = 0; i < 128; i++) {
+            if (grid_down[i]) line("local k=grid.vports[1].key if k then k(%d, %d, 0) end\n", i % 16 + 1, i / 16 + 1);
+            grid_down[i] = false;
+        }
+        if (sim_there) queue.push_back(one_line(UNSIM));
+        sim_there = false;
         state = HW_OFF;
         pthread_cond_broadcast(&more);
     }
@@ -293,5 +436,58 @@ void hw_knob(int slot, const char *text) {
         knobs[slot] = std::string(text) + "\n";
         pthread_cond_broadcast(&more);
     }
+    pthread_mutex_unlock(&lock);
+}
+
+void hw_sim_listen(void (*grid)(void), void (*arc)(void)) {
+    grid_news = grid;
+    arc_news = arc;
+}
+
+void hw_sim(void) {
+    pthread_mutex_lock(&lock);
+    // once a connection: every print it answers with redraws the grid, which asks again
+    if (state == HW_ON && !sim_there) {
+        sim_there = true;
+        queue.push_back(one_line(SIM));
+        pthread_cond_broadcast(&more);
+    }
+    pthread_mutex_unlock(&lock);
+}
+
+void hw_grid_read(uint8_t level[16][16]) {
+    pthread_mutex_lock(&lock);
+    memset(level, 0, 16 * 16);
+    for (int i = 0; i < 128; i++) level[i / 16][i % 16] = grid_lights[i];
+    pthread_mutex_unlock(&lock);
+}
+
+void hw_arc_read(uint8_t level[4][64]) {
+    pthread_mutex_lock(&lock);
+    memcpy(level, arc_lights, sizeof(arc_lights));
+    pthread_mutex_unlock(&lock);
+}
+
+void hw_grid_key(int x, int y, int z) {
+    pthread_mutex_lock(&lock);
+    if (state == HW_ON && x >= 0 && x < 16 && y >= 0 && y < 8) {
+        grid_down[y * 16 + x] = z != 0;
+        char text[120];
+        snprintf(text, sizeof(text), "local k=grid.vports[1].key if k then k(%d, %d, %d) end\n", x + 1, y + 1, z != 0);
+        queue.push_back(text);
+        pthread_cond_broadcast(&more);
+    }
+    pthread_mutex_unlock(&lock);
+}
+
+void hw_arc_turn(int ring, int delta) {
+    pthread_mutex_lock(&lock);
+    if (state == HW_ON) line("local f=arc.vports[1].delta if f then f(%d, %d) end\n", ring + 1, delta);
+    pthread_mutex_unlock(&lock);
+}
+
+void hw_arc_key(int ring, int z) {
+    pthread_mutex_lock(&lock);
+    if (state == HW_ON) line("local f=arc.vports[1].key if f then f(%d, %d) end\n", ring + 1, z != 0);
     pthread_mutex_unlock(&lock);
 }

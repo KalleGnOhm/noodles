@@ -255,6 +255,21 @@ static void post_key(int n, int z) {
     redraw();
 }
 
+// the grid to mirror: with HARD on, the hardware norns' script's; else a real one plugged in here
+static bool far_read(int *cols, int *rows, uint8_t level[16][16], int *intensity) {
+    if (hw_state() != HW_ON) return grid_mirror_read(cols, rows, level, intensity);
+    if (cols) *cols = 16;
+    if (rows) *rows = 8;
+    if (level) hw_grid_read(level);
+    if (intensity) *intensity = 15;
+    return true;
+}
+
+static void far_key(int x, int y, int down) {
+    if (hw_state() == HW_ON) hw_grid_key(x, y, down);
+    else grid_mirror_key(x, y, down);
+}
+
 //--- the virtual grid window (the window thread, except grid_changed)
 
 static SDL_Window *grid_window;
@@ -291,7 +306,7 @@ static void publish_grid(void) {
     uint8_t level[VGRID_MAX][VGRID_MAX];
     int cols = grid_cols, rows = grid_rows, intensity;
     if (grid_mirroring) {
-        if (!grid_mirror_read(&cols, &rows, level, &intensity)) return;
+        if (!far_read(&cols, &rows, level, &intensity)) return;
     } else if (vgrid) {
         vgrid_levels(vgrid, level, &intensity);
     } else {
@@ -303,7 +318,7 @@ static void publish_grid(void) {
 
 // a key of the grid as it lies, unturned
 static void grid_device_key(int x, int y, int down) {
-    if (grid_mirroring) grid_mirror_key(x, y, down);
+    if (grid_mirroring) far_key(x, y, down);
     else if (vgrid) vgrid_key(vgrid, x, y, down);
 }
 
@@ -387,7 +402,7 @@ static void grid_redraw(void) {
     uint8_t device[VGRID_MAX][VGRID_MAX], level[VGRID_MAX][VGRID_MAX] = {};
     int intensity;
     if (grid_mirroring) {
-        if (!grid_mirror_read(NULL, NULL, device, &intensity)) return;
+        if (!far_read(NULL, NULL, device, &intensity)) return;
     } else {
         vgrid_levels(vgrid, device, &intensity);
     }
@@ -476,7 +491,8 @@ static void release_grid_keys(void) {
 static void grid_sync(void) {
     int cols = 0, rows = 0;
     const bool wanted = grid_window || grid_rack;
-    const bool real = wanted && grid_mirror_read(&cols, &rows, NULL, NULL);
+    if (wanted && hw_state() == HW_ON) hw_sim();
+    const bool real = wanted && far_read(&cols, &rows, NULL, NULL);
     if (real != grid_mirroring) {
         release_grid_keys();
         grid_mirroring = real;
@@ -1058,6 +1074,9 @@ static void hw_list(const char *text) {
 
 static void show_hw(int now, bool failed) {
     run_lua("_norns.hw_changed()");
+    grid_sync();
+    grid_changed(NULL);
+    vpanes_hw();
     if (now != HW_ON) {
         pthread_mutex_lock(&lock);
         if (mirroring) { // back to our own picture
@@ -1125,7 +1144,7 @@ static void handle_show(int kind, int n, int value) {
     } else if (kind == REMOTE + 8) { // SN_GRID_KEY
         const int x = n & 15, y = n >> 4;
         int cols = grid_cols, rows = grid_rows;
-        if (grid_mirroring) grid_mirror_read(&cols, &rows, NULL, NULL);
+        if (grid_mirroring) far_read(&cols, &rows, NULL, NULL);
         if (x < cols && y < rows) grid_device_key(x, y, value != 0);
         return;
     } else if (kind == REMOTE + 9) { // SN_GRID_PLUG
@@ -1212,6 +1231,7 @@ void sdl_bridge_init(void) {
     show_event = create_event + 2;
     vpanes_init();
     grid_mirror_listen(grid_changed);
+    hw_sim_listen([]() { grid_changed(NULL); }, vpanes_arc_changed);
     remote_init(remote_control);
 }
 
