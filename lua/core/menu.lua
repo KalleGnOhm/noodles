@@ -342,6 +342,30 @@ end
 
 -- 1-4: menu page (clicking the page that is up goes back to the script), 5: the manual of
 -- Verdandi (the macOS app), 6: the next audio input (MIC > SYS > OFF)
+-- Windows, SETUP > MIDI controller: the device goes to port 1, which most scripts listen to
+_norns.midi_controller = function(name)
+  -- the plugin's and module's "virtual" needs no port: it goes along with port 1 (core/midi.lua)
+  for i = 1, 16 do
+    if midi.vports[i].name == "virtual" then midi.vports[i].name = "none" end
+  end
+  local old = midi.vports[1].name
+  if name == old then return midi.update_devices() end
+  local from
+  for i = 2, 16 do
+    if midi.vports[i].name == name then from = i end
+  end
+  -- what was on port 1 changes places with it, or moves to a free port
+  if not from and old ~= "none" then
+    for i = 16, 2, -1 do
+      if midi.vports[i].name == "none" then from = i end
+    end
+  end
+  if from then midi.vports[from].name = old end
+  midi.vports[1].name = name
+  midi.update_devices()
+  norns.state.save()
+end
+
 _norns.window_button = function(n)
   if n >= 1 and n <= 4 then
     if _menu.mode and _menu.page == _menu.panels[n] and not _menu.locked then

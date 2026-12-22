@@ -21,6 +21,7 @@
 #include "jack_client.h"
 #include "remote_win.h"
 #include "settings_win.h"
+#include <string>
 #include "sdl_bridge.h"
 #include "vgrid_skin.h"
 #include "skin_theme.h"
@@ -627,7 +628,14 @@ static void button_press(int c) {
     if (c == SKIN_SETUP) {
         SDL_SysWMinfo info;
         SDL_VERSION(&info.version);
-        if (SDL_GetWindowWMInfo(the_window, &info) && settings_menu(info.info.win.window)) {
+        std::string controller;
+        const bool restart =
+            SDL_GetWindowWMInfo(the_window, &info) && settings_menu(info.info.win.window, &controller);
+        if (!controller.empty()) {
+            // a long bracket, so that no name needs escaping
+            run_lua(("_norns.midi_controller([==[" + controller + "]==])").c_str());
+        }
+        if (restart) {
             SDL_Event quit; // the launcher starts Noodles again
             SDL_zero(quit);
             quit.type = SDL_QUIT;

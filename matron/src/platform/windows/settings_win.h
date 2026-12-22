@@ -4,5 +4,11 @@
 
 #include <windows.h>
 
-// true: something was chosen and saved, Noodles has to close so that it starts again
-bool settings_menu(HWND owner);
+#include <string>
+
+// true: something was chosen and saved, Noodles has to close so that it starts again.
+// *controller is the MIDI device picked for port 1, which needs no restart
+bool settings_menu(HWND owner, std::string *controller);
+
+// the device on MIDI port 1 (lua/core/midi.lua), to tick it in the menu
+extern "C" void settings_controller_now(const char *name);

@@ -36,10 +36,27 @@ An unofficial port and a work in progress, based on
 <h2>Start here</h2>
 <div class="steps">
   <div><em>1</em>Open <b>Noodles</b> from the desktop or Start menu. If Windows Firewall asks, Noodles only talks to itself on your PC.</div>
-  <div><em>2</em>The first time, type the number of your <b>soundcard</b>, then the rate (44100 or 48000) and the <b>buffer: set it to the same as your soundcard driver's</b> (look in your soundcard's control panel; 256 is usual). Pick <b>ASIO</b> if it is listed.</div>
+  <div><em>2</em>Answer the three questions about your <b>soundcard</b> (shown below).</div>
   <div><em>3</em>The window opens. Press <b>K3</b> on <b>SELECT</b>, choose a script with <b>E2</b>, press <b>K3</b> to run it.</div>
 </div>
 <p>Change the soundcard or buffer later with <b>SETUP</b>; if you change the buffer on the soundcard, change it here too. Turn your speakers down before switching a microphone on.</p>
+
+<h2>First start: your soundcard</h2>
+<p>The very first time, a black text window opens and asks three questions. Type the number of your choice and press
+<b>Enter</b> after each one. Your list shows your own soundcards.</p>
+<div class="shot" style="max-width:none">
+  <img src="first-start.png" alt="The first start window asking for soundcard, sample rate and buffer size">
+  <i style="left:82%;top:42.5%">1</i><i style="left:82%;top:61.5%">2</i><i style="left:82%;top:83%">3</i>
+</div>
+<ol class="marks">
+  <li><b>Number of your soundcard.</b> Pick an <b>ASIO</b> one if it is listed (least delay). "Output only" gives no live input.
+  Here: <code>1</code>.</li>
+  <li><b>Sample rate.</b> Press Enter for the one your card is set to. Use the same in your DAW.</li>
+  <li><b>Buffer size.</b> Set it to the <b>same number as your soundcard driver's own buffer</b> (look in its control panel).
+  Not sure: press Enter for 256. Here: <code>4</code>, which is 256.</li>
+</ol>
+<p>The window then closes and Noodles opens; this can take a little while. You are not asked again: to change these later,
+press <b>SETUP</b> in the Noodles window.</p>
 
 <h2>The window</h2>
 <div class="shot">
@@ -59,7 +76,7 @@ An unofficial port and a work in progress, based on
   <li><b>OUT</b> volume (double-click: 0 dB) and <b>MUTE</b>.</li>
   <li><b>GRID, ARC, KEYS, CROW</b>: on-screen devices. The button before them is live input: OFF / MIC.</li>
   <li><b>MAIDEN</b> (edit and get scripts) and <b>MANUAL</b>, in your browser.</li>
-  <li><b>SETUP</b>: soundcard, rate and buffer.</li>
+  <li><b>SETUP</b>: your <b>MIDI controller</b>, soundcard, rate and buffer.</li>
 </ol>
 
 <h2>Scripts</h2>
@@ -82,16 +99,16 @@ An unofficial port and a work in progress, based on
 <p>Add <b>Noodles</b> (instrument) or <b>Noodles FX</b> (effect) to a track; rescan plugins if they are not listed.
 Loading it starts Noodles. Use the same sample rate in both. In Reaper, turn on <b>Prevent anticipative FX</b> for the track.
 The computer keys work too: click the plugin first (<code>1 2 3</code>, <code>Q W</code>, <code>A S</code>, <code>Z X</code>, arrows, Enter, Esc). If Reaper keeps the keys, right-click the plugin in the FX list and pick <b>Send all keyboard input to plug-in</b>.
-For tempo sync set <b>PARAMETERS &gt; CLOCK &gt; source &gt; host</b>.</p>
+Notes from the track reach the script by themselves, next to your own controller. For tempo sync set <b>PARAMETERS &gt; CLOCK &gt; source &gt; host</b>.</p>
 
 <h2>In VCV Rack 2</h2>
 <div class="shot">
   <img src="module.png" alt="The Noodles module">
-  <i style="left:4%;top:74.5%">1</i><i style="left:20.5%;top:89%">2</i>
+  <i style="left:2%;top:69%">1</i><i style="left:20.5%;top:89%">2</i>
 </div>
 <ol class="marks">
   <li><b>TO NORNS</b>: audio in, clock and reset, a note (V/Oct, gate, velocity) and four <b>MOD</b> inputs.</li>
-  <li><b>FROM NORNS</b>: notes a script sends to the MIDI device "virtual", and norns' audio.</li>
+  <li><b>FROM NORNS</b>: notes a script sends to MIDI port 1, and norns' audio.</li>
 </ol>
 <p>Add the module (brand <b>Noodles</b>); it starts Noodles. To use a MOD input, patch one cable at a time and press
 LEARN in <b>PARAMETERS &gt; MAP</b>. Right-click the module for the -5 to 5 V range.</p>

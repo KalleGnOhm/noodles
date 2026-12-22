@@ -1,9 +1,20 @@
 #include "settings_win.h"
+#include "midi_ports.h"
 
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string>
 #include <vector>
+
+static std::string port1;
+static pthread_mutex_t port1_lock = PTHREAD_MUTEX_INITIALIZER;
+
+void settings_controller_now(const char *name) {
+    pthread_mutex_lock(&port1_lock);
+    port1 = name;
+    pthread_mutex_unlock(&port1_lock);
+}
 
 namespace {
 
@@ -104,7 +115,7 @@ bool save(const std::wstring &path, const Settings &s) {
 
 } // namespace
 
-bool settings_menu(HWND owner) {
+bool settings_menu(HWND owner, std::string *controller) {
     const wchar_t *env = _wgetenv(L"NOODLES_SETTINGS");
     if (!env || !*env) {
         MessageBoxW(owner, L"Start Noodles with the Noodles.exe in the project folder to change the soundcard here.", L"Noodles",
@@ -134,6 +145,24 @@ bool settings_menu(HWND owner) {
         AppendMenuW(rate, MF_STRING | (s.rate == rates[i] ? MF_CHECKED : 0), 300 + i,
                     (std::to_wstring(rates[i]) + L" Hz").c_str());
     }
+    // every device that can play into norns. the plugin and the module need no choosing
+    // (lua/core/midi.lua)
+    std::vector<std::string> inputs;
+    for (auto &kv : midi_ports_list()) {
+        if (kv.second.in >= 0) inputs.push_back(kv.second.name);
+    }
+    pthread_mutex_lock(&port1_lock);
+    const std::string now = port1;
+    pthread_mutex_unlock(&port1_lock);
+    HMENU midi = CreatePopupMenu();
+    for (size_t i = 0; i < inputs.size() && i < 100; i++) {
+        std::string label;
+        for (char ch : inputs[i]) label += ch == '&' ? std::string("&&") : std::string(1, ch);
+        AppendMenuW(midi, MF_STRING | (inputs[i] == now ? MF_CHECKED : 0), 400 + i, wide(label).c_str());
+    }
+
+    AppendMenuW(menu, MF_POPUP, (UINT_PTR)midi, L"MIDI controller");
+    AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
     AppendMenuW(menu, MF_POPUP, (UINT_PTR)device, L"Soundcard");
     AppendMenuW(menu, MF_POPUP, (UINT_PTR)buffer, L"Buffer size");
     AppendMenuW(menu, MF_POPUP, (UINT_PTR)rate, L"Sample rate");
@@ -143,6 +172,11 @@ bool settings_menu(HWND owner) {
     SetForegroundWindow(owner);
     int picked = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY, at.x, at.y, 0, owner, NULL);
     DestroyMenu(menu);
+
+    if (picked >= 400 && picked < 400 + (int)inputs.size()) {
+        *controller = inputs[picked - 400];
+        return false;
+    }
 
     const Settings was = s;
     if (picked >= 100 && picked < 100 + (int)list.size()) {
