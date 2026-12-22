@@ -6,6 +6,7 @@
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
 
 #include <deque>
 #include <string>
@@ -19,6 +20,16 @@ int state = HW_OFF;
 unsigned turn = 0; // counts the switchings on: a thread of an older one gives up
 bool held[4];
 void (*listener)(int state, bool failed);
+void (*painter)(const unsigned char *level);
+
+// the screen is asked for, not pushed, so it stops when Noodles does. it is printed only when it
+// has changed, a character per pixel: '0' + its level
+const size_t PIXELS = 128 * 64;
+const char MARK[] = "NOODLES:";
+const DWORD EVERY_MS = 30; // and straight after a knob or key
+// (the table makes the text quickly: gsub looks each pixel up without calling lua)
+const char ASK[] = "do local p=screen.peek(0,0,128,64) if p~=_noodles_p then _noodles_p=p local t={} "
+                   "for i=0,15 do t[string.char(i)]=string.char(48+i) end print('NOODLES:'..p:gsub('.',t)) end end\n";
 
 void tell(int now, bool failed) {
     if (listener) listener(now, failed);
@@ -62,13 +73,38 @@ struct Link {
     volatile bool closed;
 };
 
+// hands on every whole picture in what norns has printed, and drops the rest
+void pictures(std::string &got) {
+    for (;;) {
+        const size_t at = got.find(MARK);
+        if (at == std::string::npos) {
+            if (got.size() > sizeof(MARK)) got.erase(0, got.size() - sizeof(MARK)); // half a mark, perhaps
+            return;
+        }
+        got.erase(0, at);
+        const size_t start = sizeof(MARK) - 1;
+        static unsigned char level[PIXELS];
+        size_t n = 0;
+        while (n < PIXELS && start + n < got.size() && got[start + n] >= '0' && got[start + n] <= '0' + 15) {
+            level[n] = (unsigned char)(got[start + n] - '0');
+            n++;
+        }
+        if (n < PIXELS && start + n == got.size()) return; // more to come
+        if (n == PIXELS && painter) painter(level);
+        got.erase(0, start + n);
+    }
+}
+
 void *drain(void *arg) {
     Link *link = (Link *)arg;
     char buffer[2048];
+    std::string got;
     DWORD n;
     WINHTTP_WEB_SOCKET_BUFFER_TYPE type;
     while (WinHttpWebSocketReceive(link->socket, buffer, sizeof(buffer), &n, &type) == NO_ERROR &&
            type != WINHTTP_WEB_SOCKET_CLOSE_BUFFER_TYPE) {
+        got.append(buffer, n);
+        pictures(got);
     }
     pthread_mutex_lock(&lock);
     link->closed = true;
@@ -91,11 +127,21 @@ void *run(void *arg) {
         pthread_t reader;
         const bool reading = pthread_create(&reader, NULL, drain, &link) == 0;
         pthread_mutex_lock(&lock);
+        queue.push_front("_noodles_p=nil\n"); // the first picture comes even if it is an old one
+        ULONGLONG asked = 0;
         // what was queued before switching off (keys let go) still goes out
         while (turn == mine && !link.closed) {
+            if (state == HW_ON && GetTickCount64() - asked >= EVERY_MS) {
+                queue.push_back(ASK);
+                asked = GetTickCount64();
+            }
             if (queue.empty()) {
                 if (state != HW_ON) break;
-                pthread_cond_wait(&more, &lock);
+                struct timespec until;
+                clock_gettime(CLOCK_REALTIME, &until);
+                until.tv_nsec += EVERY_MS * 1000000L;
+                if (until.tv_nsec >= 1000000000L) until.tv_sec++, until.tv_nsec -= 1000000000L;
+                pthread_cond_timedwait(&more, &lock, &until);
                 continue;
             }
             std::string text = queue.front();
@@ -107,6 +153,7 @@ void *run(void *arg) {
             if (error != NO_ERROR) {
                 link.closed = true;
             }
+            if (text != ASK) asked = 0; // see at once what that did
         }
         failed = link.closed && turn == mine && state == HW_ON;
         pthread_mutex_unlock(&lock);
@@ -131,8 +178,9 @@ void *run(void *arg) {
 
 } // namespace
 
-void hw_listen(void (*changed)(int state, bool failed)) {
+void hw_listen(void (*changed)(int state, bool failed), void (*screen)(const unsigned char *level)) {
     listener = changed;
+    painter = screen;
 }
 
 int hw_state(void) {

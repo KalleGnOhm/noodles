@@ -106,15 +106,21 @@ SDL_Window *sdl_bridge_create_window(const char *title, int, int) {
     return created;
 }
 
-// matron's screen thread: copy the frame, let the window thread draw it
-void sdl_bridge_present(SDL_Window *, SDL_Surface *src) {
-    pthread_mutex_lock(&lock);
-    if (!oled) oled = cairo_image_surface_create(CAIRO_FORMAT_RGB24, src->w, src->h);
+// norns' own picture, kept while the window shows the hardware's
+static Uint32 own[64][128];
+static bool mirroring; // under lock
+
+// under lock: rows of 128 pixels onto the window's screen
+static void set_oled(const Uint32 *pixels) {
+    if (!oled) oled = cairo_image_surface_create(CAIRO_FORMAT_RGB24, 128, 64);
     cairo_surface_flush(oled);
-    SDL_ConvertPixels(src->w, src->h, src->format->format, src->pixels, src->pitch, SDL_PIXELFORMAT_RGB888,
-                      cairo_image_surface_get_data(oled), cairo_image_surface_get_stride(oled));
+    unsigned char *to = cairo_image_surface_get_data(oled);
+    for (int y = 0; y < 64; y++) memcpy(to + y * cairo_image_surface_get_stride(oled), pixels + y * 128, 128 * 4);
     cairo_surface_mark_dirty(oled);
-    remote_frame(cairo_image_surface_get_data(oled), cairo_image_surface_get_stride(oled));
+}
+
+// unlocks, and has the window thread draw
+static void show_frame(void) {
     bool queued = frame_pending; // it will draw this newer picture
     frame_pending = true;
     pthread_mutex_unlock(&lock);
@@ -127,6 +133,34 @@ void sdl_bridge_present(SDL_Window *, SDL_Surface *src) {
         frame_pending = false;
         pthread_mutex_unlock(&lock);
     }
+}
+
+// matron's screen thread: copy the frame, let the window thread draw it
+void sdl_bridge_present(SDL_Window *, SDL_Surface *src) {
+    pthread_mutex_lock(&lock);
+    SDL_ConvertPixels(128, 64, src->format->format, src->pixels, src->pitch, SDL_PIXELFORMAT_RGB888, own, 128 * 4);
+    // the plugin and the Rack module work this norns, not the hardware: they keep its picture
+    remote_frame((const unsigned char *)own, 128 * 4);
+    if (mirroring) {
+        pthread_mutex_unlock(&lock);
+        return;
+    }
+    set_oled(&own[0][0]);
+    show_frame();
+}
+
+// the hardware's screen (the network's thread)
+static void hw_screen(const unsigned char *level) {
+    static Uint32 pixels[64 * 128];
+    for (int i = 0; i < 64 * 128; i++) pixels[i] = level[i] * 0x111111u; // 0-15 to grey
+    pthread_mutex_lock(&lock);
+    if (hw_state() != HW_ON) {
+        pthread_mutex_unlock(&lock);
+        return;
+    }
+    mirroring = true;
+    set_oled(pixels);
+    show_frame();
 }
 
 // the process ends right after; the window goes with it
@@ -828,6 +862,12 @@ static void hw_changed(int now, bool failed) {
 }
 
 static void show_hw(int now, bool failed) {
+    if (now != HW_ON) {
+        pthread_mutex_lock(&lock);
+        if (mirroring) set_oled(&own[0][0]); // back to our own picture
+        mirroring = false;
+        pthread_mutex_unlock(&lock);
+    }
     skin.toast = now == HW_ON           ? "CONTROLLING THE HARDWARE NORNS"
                  : now == HW_CONNECTING ? "Connecting to the hardware norns..."
                                         : NULL;
@@ -955,7 +995,7 @@ void sdl_bridge_init(void) {
     note_event = create_event + 5;
     SDL_InitSubSystem(SDL_INIT_TIMER);
     hw_event = create_event + 4;
-    hw_listen(hw_changed);
+    hw_listen(hw_changed, hw_screen);
     grid_event = create_event + 3;
     frame_event = create_event + 1;
     show_event = create_event + 2;

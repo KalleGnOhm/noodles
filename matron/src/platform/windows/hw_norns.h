@@ -1,11 +1,13 @@
 // SETUP > "Control the hardware norns": K1-K3 and E1-E3 go over the network to a real norns,
-// as lua lines on matron's websocket (the one maiden uses). no windows here
+// as lua lines on matron's websocket (the one maiden uses), and its screen comes back the same
+// way. nothing is installed on it. no windows here
 #pragma once
 
 enum { HW_OFF = 0, HW_CONNECTING, HW_ON };
 
-// changed(state, failed) is called from any thread; failed: it went off by itself
-void hw_listen(void (*changed)(int state, bool failed));
+// both are called from any thread. changed: failed means it went off by itself. screen: the
+// hardware's picture whenever it differs, 128 x 64 levels of 0-15, row by row
+void hw_listen(void (*changed)(int state, bool failed), void (*screen)(const unsigned char *level));
 void hw_switch(bool on);
 int hw_state(void);
 // these do nothing unless it is on
