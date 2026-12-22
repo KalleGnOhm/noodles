@@ -19,6 +19,8 @@ void hw_key(int n, int z);
 void hw_enc(int n, int delta);   // a knob turned
 void hw_nudge(int n, int delta); // a computer key: one menu step each
 void hw_ask(const char *line); // a line of lua to run there
+// a note, CC, bend or the like, for the script there as MIDI port 1
+void hw_midi(int status, int d1, int d2);
 // one of the 16 knobs: only the newest line of each goes, some 60 times a second
 void hw_knob(int slot, const char *line);
 

@@ -492,6 +492,8 @@ _norns.midi.event = function(id, data)
     if d.name == "virtual" and _norns.hw_midi and _norns.hw_midi(data) then return end
     -- a controller's knobs can turn the virtual arc
     if d.name ~= "virtual" and _norns.arc_midi and _norns.arc_midi(data) then return end
+    -- and notes and the rest play the hardware norns while HARD is on
+    if _norns.hw_play and _norns.hw_play(d, data) then return end
     if d.event ~= nil then
       d.event(data)
     end

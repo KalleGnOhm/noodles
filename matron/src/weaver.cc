@@ -710,6 +710,10 @@ void w_init(void) {
         hw_ask(luaL_checkstring(l, 1));
         return 0;
     });
+    lua_register_norns("hw_note", [](lua_State *l) -> int {
+        hw_midi((int)luaL_checkinteger(l, 1), (int)luaL_checkinteger(l, 2), (int)luaL_checkinteger(l, 3));
+        return 0;
+    });
     lua_register_norns("hw_knob", [](lua_State *l) -> int {
         hw_knob((int)luaL_checkinteger(l, 1), luaL_checkstring(l, 2));
         return 0;

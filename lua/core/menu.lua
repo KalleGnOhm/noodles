@@ -491,6 +491,25 @@ _norns.hw_midi = function(data)
   return true
 end
 
+-- with HARD on, what is played here (KEYS, the DAW or module, the picked controller) plays the
+-- hardware's script instead. a note ends where it began
+local hw_sounding = {}
+_norns.hw_play = function(d, data)
+  if not (d.name == "virtual" or d.name == "Noodles keys" or d.port == 1) then return false end
+  if data[1] < 128 or data[1] >= 240 then return false end
+  local kind, key = data[1] & 0xf0, d.id * 2048 + (data[1] & 0x0f) * 128 + (data[2] or 0)
+  if kind == 0x80 or (kind == 0x90 and data[3] == 0) then
+    if not hw_sounding[key] then return false end
+    hw_sounding[key] = nil
+  else
+    local on = _norns.hw_on and _norns.hw_on() or false
+    if kind == 0x90 then hw_sounding[key] = on or nil end
+    if not on then return false end
+  end
+  _norns.hw_note(data[1], data[2], data[3] or 0)
+  return true
+end
+
 -- HARD went on or off: the knobs' names and list follow
 _norns.hw_changed = function()
   hw.coarse = {}

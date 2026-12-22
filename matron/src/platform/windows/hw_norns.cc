@@ -10,6 +10,8 @@
 #include <time.h>
 
 #include <deque>
+#include <map>
+#include <set>
 #include <string>
 
 namespace {
@@ -25,6 +27,8 @@ void (*painter)(const unsigned char *level);
 void (*lister)(const char *text);
 std::string knobs[16]; // under lock: what each has yet to send
 const DWORD KNOBS_MS = 15;
+std::map<int, std::string> moves; // MIDI that keeps changing: under lock, the newest of each
+std::set<int> sounding;           // under lock: notes on over there, channel * 128 + note
 
 // the screen is asked for, not pushed, so it stops when Noodles does. it is printed only when it
 // has changed, a character per pixel: '0' + its level
@@ -144,6 +148,18 @@ void line(const char *format, int a, int b) {
     snprintf(text, sizeof(text), format, a, b);
     queue.push_back(text);
     pthread_cond_broadcast(&more);
+}
+
+// MIDI as the script there gets it from port 1, with the menu's mappings
+std::string midi_line(int status, int d1, int d2) {
+    char text[160];
+    const int kind = status & 0xf0;
+    char bytes[32];
+    if (kind == 0xc0 || kind == 0xd0) snprintf(bytes, sizeof(bytes), "%d,%d", status, d1);
+    else snprintf(bytes, sizeof(bytes), "%d,%d,%d", status, d1, d2);
+    snprintf(text, sizeof(text),
+             "do local d={%s} local f=midi.vports[1].event if f then f(d) end norns.menu_midi_event(d,1) end\n", bytes);
+    return text;
 }
 
 HINTERNET open_socket(HINTERNET *session, HINTERNET *connection) {
@@ -290,6 +306,8 @@ void *run(void *arg) {
         // what was queued before switching off (keys let go) still goes out
         while (turn == mine && !link.closed) {
             if (state == HW_ON && GetTickCount64() - turned >= KNOBS_MS) {
+                for (auto &move : moves) queue.push_back(move.second), turned = GetTickCount64();
+                moves.clear();
                 for (std::string &knob : knobs) {
                     if (knob.empty()) continue;
                     queue.push_back(knob);
@@ -371,6 +389,8 @@ void hw_switch(bool on) {
         for (bool &h : held) h = false;
         for (std::string &knob : knobs) knob.clear();
         sim_there = false;
+        moves.clear();
+        sounding.clear();
         for (bool &d : grid_down) d = false;
         memset(grid_lights, 0, sizeof(grid_lights));
         memset(arc_lights, 0, sizeof(arc_lights));
@@ -387,6 +407,8 @@ void hw_switch(bool on) {
             if (grid_down[i]) line("local k=grid.vports[1].key if k then k(%d, %d, 0) end\n", i % 16 + 1, i / 16 + 1);
             grid_down[i] = false;
         }
+        for (int note : sounding) queue.push_back(midi_line(0x80 | note / 128, note % 128, 0));
+        sounding.clear();
         if (sim_there) queue.push_back(one_line(UNSIM));
         sim_there = false;
         state = HW_OFF;
@@ -425,6 +447,24 @@ void hw_ask(const char *text) {
     pthread_mutex_lock(&lock);
     if (state == HW_ON) {
         queue.push_back(std::string(text) + "\n");
+        pthread_cond_broadcast(&more);
+    }
+    pthread_mutex_unlock(&lock);
+}
+
+void hw_midi(int status, int d1, int d2) {
+    const int kind = status & 0xf0, channel = status & 0x0f;
+    if (kind < 0x80 || kind > 0xe0) return;
+    pthread_mutex_lock(&lock);
+    if (state == HW_ON) {
+        if (kind == 0x80 || kind == 0x90 || kind == 0xc0) {
+            if (kind == 0x90 && d2 > 0) sounding.insert(channel * 128 + d1);
+            else if (kind != 0xc0) sounding.erase(channel * 128 + d1);
+            queue.push_back(midi_line(status, d1, d2));
+        } else {
+            const int which = kind == 0xb0 || kind == 0xa0 ? d1 : 0;
+            moves[status * 128 + which] = midi_line(status, d1, d2);
+        }
         pthread_cond_broadcast(&more);
     }
     pthread_mutex_unlock(&lock);

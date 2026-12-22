@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Noodles: getting started</title>
+<title>Noodles: the manual</title>
 <style>
   body { background: #0c0c0d; color: #d4d6d9; font: 16px/1.55 "Segoe UI", sans-serif; margin: 0; }
   main { max-width: 860px; margin: 0 auto; padding: 32px 20px 60px; }
@@ -23,25 +23,47 @@
   .steps em { display: block; font-style: normal; font-size: 28px; font-weight: bold; color: #ffb04a; }
   table { border-collapse: collapse; width: 100%; }
   td, th { border-bottom: 1px solid #2e2e33; padding: 7px 8px; text-align: left; vertical-align: top; }
+  nav { background: #151517; border-radius: 10px; padding: 12px 18px; margin-top: 24px; columns: 2; }
+  nav a { display: block; text-decoration: none; padding: 2px 0; }
+  h3 { color: #fff; margin: 26px 0 6px; }
+  .note { border-left: 3px solid #ffb04a; background: #151517; padding: 10px 14px; border-radius: 0 8px 8px 0; }
+  kbd { background: #212124; border: 1px solid #3a3a40; border-bottom-width: 2px; border-radius: 4px; padding: 0 6px; font: 13px "Consolas", monospace; }
+  @media print { h2, h3 { break-after: avoid; } .shot, table, .note, li, .steps { break-inside: avoid; } body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+  .mods { display: flex; gap: 12px; align-items: flex-start; margin: 16px 0; break-inside: avoid; }
+  .mods figure { margin: 0; min-width: 0; }
+  .mods img { width: 100%; display: block; }
+  .mods figcaption { text-align: center; margin-top: 6px; color: #fff; }
   code { background: #212124; padding: 1px 6px; border-radius: 4px; }
 </style>
 </head>
 <body>
 <main>
 <h1>Noodles</h1>
-<p>monome norns on your Windows PC: on its own, in your DAW, or in VCV Rack.
-An unofficial port and a work in progress, based on
+<p>monome norns on your Windows PC: on its own, in your DAW, or in VCV Rack. If you also own a hardware norns, Noodles
+can work it from the same window. An unofficial port and a work in progress, based on
 <a href="https://github.com/ha1dcre/verdandi">Verdandi</a>. Not made or supported by monome.</p>
 
-<h2>Start here</h2>
-<div class="steps">
-  <div><em>1</em>Open <b>Noodles</b> from the desktop or Start menu. If Windows Firewall asks, Noodles only talks to itself on your PC.</div>
-  <div><em>2</em>Answer the three questions about your <b>soundcard</b> (shown below).</div>
-  <div><em>3</em>The window opens. Press <b>K3</b> on <b>SELECT</b>, choose a script with <b>E2</b>, press <b>K3</b> to run it.</div>
-</div>
-<p>Change the soundcard or buffer later with <b>SETUP</b>; if you change the buffer on the soundcard, change it here too. Turn your speakers down before switching a microphone on.</p>
+<nav>
+  <a href="#install">Installing</a><a href="#soundcard">First start: your soundcard</a><a href="#start">Running your first script</a>
+  <a href="#window">The window</a><a href="#knobs">The 16 knobs</a><a href="#grid">The grid</a><a href="#arc">The arc</a>
+  <a href="#keyscrow">Keys and crow</a><a href="#midi">Your MIDI controller</a><a href="#scripts">Scripts and samples</a>
+  <a href="#hard">If you have a hardware norns</a><a href="#daw">In your DAW</a><a href="#rack">In VCV Rack 2</a>
+  <a href="#wrong">If something is wrong</a>
+</nav>
 
-<h2>First start: your soundcard</h2>
+<h2 id="install">Installing</h2>
+<p>Run <b>Noodles-Setup.exe</b> and tick what you want:</p>
+<table>
+  <tr><th>Part</th><th>What it is</th></tr>
+  <tr><td><b>Noodles</b></td><td>The program itself, with everything it needs. Always installed.</td></tr>
+  <tr><td><b>DAW plugin (VST3)</b></td><td>For Reaper, Ableton and other hosts.</td></tr>
+  <tr><td><b>VCV Rack 2 module</b></td><td>Only if you use VCV Rack.</td></tr>
+  <tr><td><b>All the norns scripts</b></td><td>A ready collection of scripts. Off unless you tick it.</td></tr>
+</table>
+<p>If Windows says it protected your PC, the program is simply not signed: press <b>More info</b>, then <b>Run anyway</b>,
+if you got the file from someone you trust. Close your DAW and VCV Rack before installing or updating.</p>
+
+<h2 id="soundcard">First start: your soundcard</h2>
 <p>The very first time, a black text window opens and asks three questions. Type the number of your choice and press
 <b>Enter</b> after each one. Your list shows your own soundcards.</p>
 <div class="shot" style="max-width:none">
@@ -51,74 +73,193 @@ An unofficial port and a work in progress, based on
 <ol class="marks">
   <li><b>Number of your soundcard.</b> Pick an <b>ASIO</b> one if it is listed (least delay). "Output only" gives no live input.
   Here: <code>1</code>.</li>
-  <li><b>Sample rate.</b> Press Enter for the one your card is set to. Use the same in your DAW.</li>
+  <li><b>Sample rate.</b> Just press Enter to keep the one your card is already set to, or type <code>1</code> (44100) or <code>2</code> (48000). Use the same in your DAW. Here: <code>1</code>.</li>
   <li><b>Buffer size.</b> Set it to the <b>same number as your soundcard driver's own buffer</b> (look in its control panel).
   Not sure: press Enter for 256. Here: <code>4</code>, which is 256.</li>
 </ol>
 <p>The window then closes and Noodles opens; this can take a little while. You are not asked again: to change these later,
 press <b>SETUP</b> in the Noodles window.</p>
 
-<h2>The window</h2>
+<h2 id="start">Running your first script</h2>
+<div class="steps">
+  <div><em>1</em>Open <b>Noodles</b> from the desktop or Start menu. If Windows Firewall asks, Noodles talks to itself on your PC, and to your own norns if you use <b>HARD</b>.</div>
+  <div><em>2</em>Press <b>K3</b> on <b>SELECT</b>.</div>
+  <div><em>3</em>Choose a script with <b>E2</b> and press <b>K3</b> to run it.</div>
+</div>
+<p>It works as on a norns: <b>E1</b> changes page, holding <b>K1</b> gets the second function, <b>K2</b> goes back.
+Turn your speakers down before switching a microphone on.</p>
+
+<h2 id="window">The window</h2>
 <div class="shot">
-  <img src="standalone.png" alt="The Noodles window">
-  <i style="left:20.7%;top:22%">1</i><i style="left:12%;top:33.5%">2</i><i style="left:22.1%;top:30.2%">3</i>
-  <i style="left:46.7%;top:59%">4</i><i style="left:67.6%;top:66%">5</i><i style="left:67.6%;top:84%">6</i>
-  <i style="left:92.3%;top:51%">7</i><i style="left:50%;top:22%">8</i><i style="left:73.3%;top:22%">9</i>
-  <i style="left:82.4%;top:22%">10</i><i style="left:88.5%;top:22%">11</i>
+  <img src="standalone.png" alt="The Noodles window with its knobs open">
+  <i style="left:22.9%;top:6.5%">1</i><i style="left:7%;top:28.5%">2</i><i style="left:28%;top:28.5%">3</i>
+  <i style="left:47%;top:43%">4</i><i style="left:67.7%;top:47.5%">5</i><i style="left:67.7%;top:64.5%">6</i>
+  <i style="left:93%;top:35%">7</i><i style="left:52.5%;top:6.5%">8</i><i style="left:73.2%;top:6.5%">9</i>
+  <i style="left:82.4%;top:6.5%">10</i><i style="left:88.5%;top:6.5%">11</i><i style="left:90.5%;top:65%">12</i>
+  <i style="left:3.5%;top:79%">13</i>
 </div>
 <ol class="marks">
   <li><b>MIX, TAPE, HOME, PARAMS</b>: norns' menu pages. The one you are on lights up.</li>
-  <li><b>K1</b>. Hold it, as on a norns (computer key <code>1</code>).</li>
-  <li><b>E1</b>. Drag up or down, or use the mouse wheel (<code>Q</code>/<code>W</code>).</li>
-  <li>norns' <b>screen</b>. You can drop a sample on the window: see below.</li>
-  <li><b>E2, E3</b> (<code>A</code>/<code>S</code>, <code>Z</code>/<code>X</code>).</li>
-  <li><b>K2, K3</b> (<code>2</code>, <code>3</code>).</li>
+  <li><b>K1</b>.</li>
+  <li><b>E1</b>.</li>
+  <li>norns' <b>screen</b>.</li>
+  <li><b>E2, E3</b>.</li>
+  <li><b>K2, K3</b>.</li>
   <li><b>OUT</b> volume (double-click: 0 dB) and <b>MUTE</b>.</li>
-  <li><b>GRID, ARC, KEYS, CROW</b>: on-screen devices. The button before them is live input: OFF / MIC.</li>
-  <li><b>MAIDEN</b> (edit and get scripts) and <b>MANUAL</b>, in your browser.</li>
-  <li><b>HARD</b>: work a real norns on your network (below). The blue light means it is on.</li>
-  <li><b>SETUP</b>: your <b>MIDI controller</b>, soundcard, rate and buffer.</li>
+  <li>Live input (<b>OFF / MIC</b>; right-click it to choose which input), then <b>GRID, ARC, KEYS, CROW</b>: on-screen devices.</li>
+  <li><b>MAIDEN</b> (edit and get scripts) and <b>MANUAL</b>, both in your browser.</li>
+  <li><b>HARD</b>: work a real norns on your network. The blue light means it is on.</li>
+  <li><b>SETUP</b>: MIDI controller, soundcard, sample rate, buffer, and sending scripts to a norns.</li>
+  <li>The <b>arrow</b> shows and hides the 16 knobs.</li>
+  <li>The <b>16 knobs</b> (below).</li>
 </ol>
+<p>Right-click beside the controls to choose the black or the aluminium look.</p>
 
-<h2>Drop in a sample</h2>
-<p>Drag a WAV, AIFF, FLAC or OGG file onto the Noodles window, or onto the plugin. It is copied to
-<code>audio/dropped</code>, and a script with a file setting loads it at once. Other scripts find it there with their own file browser.</p>
+<h3>Mouse and computer keys</h3>
+<table>
+  <tr><th></th><th>Mouse</th><th>Keys</th></tr>
+  <tr><td>K1, K2, K3</td><td>Click and hold</td><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></td></tr>
+  <tr><td>E1</td><td>Drag up or down, or wheel</td><td><kbd>Q</kbd> <kbd>W</kbd></td></tr>
+  <tr><td>E2</td><td>Drag up or down, or wheel</td><td><kbd>A</kbd> <kbd>S</kbd></td></tr>
+  <tr><td>E3</td><td>Drag up or down, or wheel</td><td><kbd>Z</kbd> <kbd>X</kbd></td></tr>
+  <tr><td>Menus</td><td></td><td>Arrow keys, <kbd>Enter</kbd>, <kbd>Esc</kbd></td></tr>
+</table>
 
-<h2>If you have a norns</h2>
-<p>The norns must be switched on and on the same Wi-Fi as your PC.</p>
-<ul>
-  <li><b>HARD</b>: Noodles' screen shows the hardware's, and Noodles' knobs and keys work it. Nothing is installed on the norns. Click again to go back.</li>
-  <li><b>SETUP &gt; Send this script to norns</b> copies the loaded script to it, and <b>Get a script from norns</b> fetches one.
-  Windows may ask for the norns' user name and password (on a new norns: <code>we</code> and <code>sleep</code>).</li>
-</ul>
+<h2 id="knobs">The 16 knobs</h2>
+<p>Press the arrow to show them. Each knob can turn one of the loaded script's parameters.</p>
+<ol>
+  <li><b>Right-click a knob.</b> The list shows the script's parameters, in the script's own groups.</li>
+  <li><b>Pick one.</b> Its name appears over the knob.</li>
+  <li><b>Drag</b> up or down to turn it. <kbd>Shift</kbd> turns finely; the mouse wheel works too.</li>
+  <li>To change it, right-click again and pick another, or <b>Remove</b>.</li>
+</ol>
+<p>An assignment is an ordinary norns parameter map, saved with the script. The knobs send <b>CC 1-16</b>, so they
+also work for scripts that listen for those CCs. They are in the standalone window, the plugin and VCV Rack.</p>
 
-<h2>Scripts</h2>
+<h2 id="grid">The grid</h2>
+<p>Press <b>GRID</b> and a grid opens under the Noodles window. Scripts that use a grid light it and feel your presses.</p>
+<div class="shot"><img src="grid.png" alt="The on-screen grid"></div>
+<table>
+  <tr><th>To do this</th><th>Do this</th></tr>
+  <tr><td>Press a key</td><td>Click it. Keep the button down to hold it.</td></tr>
+  <tr><td>Play several keys one after another</td><td>Drag across them.</td></tr>
+  <tr><td><b>Latch</b> a key: hold it down while you press another</td><td><b>Right-click</b> it (or <kbd>Ctrl</kbd>+click). Right-click again to let go. This is how you do "hold this and press that".</td></tr>
+  <tr><td>Change size</td><td><b>64</b>, <b>128</b> or <b>256</b> under the keys. 128 (16 x 8) suits most scripts.</td></tr>
+  <tr><td>A script draws sideways, for a grid held upright</td><td>Press <b>TURN</b> (right end of the size row) until it reads right.</td></tr>
+</table>
+<p>Some scripts only look for a grid when they start: open the grid first, or reload the script.</p>
+<h3>With a real grid</h3>
+<p>Plug a real monome grid into your PC and Noodles uses it. With <b>GRID</b> open as well, the on-screen grid
+<b>mirrors</b> it: the same lights, and a press on either one counts. Unplug it and the on-screen grid works on its own.
+If a real grid stays dark, close <b>serialosc</b> (only one program can have the grid), then check
+<b>SYSTEM &gt; DEVICES &gt; GRID</b>, port 1.</p>
+
+<h2 id="arc">The arc</h2>
+<p>Press <b>ARC</b> for four rings.</p>
+<div class="shot"><img src="arc.png" alt="The on-screen arc"></div>
+<table>
+  <tr><th>To do this</th><th>Do this</th></tr>
+  <tr><td>Turn a ring</td><td>Drag it up (clockwise) or down, or use the wheel. <kbd>Shift</kbd> turns finely.</td></tr>
+  <tr><td>Push a ring</td><td>Right-click it (or <kbd>Ctrl</kbd>+click).</td></tr>
+</table>
+<h3>Turning the arc from a MIDI controller</h3>
+<p>While the arc is open, a controller can turn it. Without changing anything:</p>
+<table>
+  <tr><th>Rings 1-4</th><th>CC</th></tr>
+  <tr><td>Turn (endless knobs sending <b>relative</b> values, "two's complement")</td><td>17, 18, 19, 20</td></tr>
+  <tr><td>Push</td><td>21, 22, 23, 24</td></tr>
+</table>
+<p>To use other knobs, <b>right-click beside the rings</b> (not on one), pick the ring, then <b>learn an endless knob</b>,
+<b>a normal knob</b> or <b>the push button</b>, and move that control. A normal knob stops at its two ends; wind it back to carry on.</p>
+
+<h2 id="keyscrow">Keys and crow</h2>
+<h3>KEYS</h3>
+<p>An on-screen MIDI keyboard for scripts that play notes. Click to play, right-click a key to latch it. The buttons change
+octave and velocity. With <b>HARD</b> on, they play your hardware norns instead.</p>
+<h3>CROW</h3>
+<p>A software crow for scripts that use one. Drag a jack to set an input's voltage (double-click: back to zero),
+right-click it to send a gate. There is no real voltage from your PC.</p>
+
+<h2 id="midi">Your MIDI controller</h2>
+<p>Press <b>SETUP &gt; MIDI controller</b> and pick yours. It becomes norns' MIDI device 1, which is where most scripts look.
+To control parameters with it, use norns' own <b>PARAMETERS &gt; MAP</b>. In a DAW, the track's notes reach the script by
+themselves, next to your controller. With <b>HARD</b> on, your controller, <b>KEYS</b> and the DAW's notes play the script on your hardware norns, which has to listen on MIDI device 1.</p>
+
+<h2 id="scripts">Scripts and samples</h2>
 <ul>
   <li><b>Get more:</b> press <b>MAIDEN</b>, open the catalog and install. Then <b>SYSTEM &gt; RESTART</b> if a script brings its own sound engine.</li>
   <li><b>Your own:</b> put it in <code>norns-home\dust\code\name\name.lua</code> inside the Noodles folder.</li>
   <li><b>Make one without code:</b> the orange <b>blocks</b> button in maiden.</li>
+  <li><b>Samples:</b> drag a WAV, AIFF, FLAC or OGG file onto the Noodles window or the plugin. It is copied to
+  <code>audio/dropped</code>, and a script with a file setting loads it at once. Other scripts find it there with their own file browser.</li>
 </ul>
 
-<h2>In your DAW (tested with Reaper and Ableton)</h2>
+<h2 id="hard">If you have a hardware norns</h2>
+<p>Noodles can be the screen, knobs, grid and arc of your real norns, over Wi-Fi. <b>Nothing is installed on the norns.</b></p>
+<div class="steps">
+  <div><em>1</em>Switch the norns on, on the <b>same Wi-Fi</b> as your PC.</div>
+  <div><em>2</em>Press <b>HARD</b> in Noodles, the plugin or the Rack module.</div>
+  <div><em>3</em>The light turns blue and the screen shows your <b>norns</b>. Press HARD again to go back.</div>
+</div>
+<h3>What HARD gives you</h3>
+<table>
+  <tr><th>In Noodles</th><th>On your hardware norns</th></tr>
+  <tr><td>Screen</td><td>Shows the hardware's screen, live.</td></tr>
+  <tr><td>K1-K3, E1-E3 and the computer keys</td><td>Work its menus and scripts.</td></tr>
+  <tr><td>The 16 knobs</td><td>Turn its script's parameters.</td></tr>
+  <tr><td>GRID</td><td>Plays its script's grid.</td></tr>
+  <tr><td>ARC</td><td>Turns its script's arc, also from your MIDI controller.</td></tr>
+  <tr><td>KEYS, your MIDI controller, your DAW's notes</td><td>Play its script, as MIDI device 1.</td></tr>
+</table>
+<p>The <b>sound stays on the norns</b>: listen at its outputs, or record them into your DAW through your soundcard.
+Over Wi-Fi there is a small delay: fine for sweeps, fades and patterns, not for tight finger drumming.</p>
+
+<h3>The knobs and the hardware</h3>
+<p>With HARD on, right-click a knob and the list is the <b>hardware script's</b>. Your DAW can then automate your norns.</p>
+<ul>
+  <li>All 16 knobs belong to the hardware while HARD is on; one with no parameter does nothing.</li>
+  <li>Assignments are remembered for each script, on your PC.</li>
+  <li>The first turn can jump, because a knob does not know the parameter's current value.</li>
+  <li>After loading another script on the norns, right-click any knob once to refresh.</li>
+</ul>
+
+<h3>Grid and arc on the hardware</h3>
+<p>You do not need a real grid or arc on the norns. Load the script, turn HARD on, then press <b>GRID</b> or <b>ARC</b>.
+Noodles gives the running script a stand-in that lights your on-screen one and passes your presses and turns back.</p>
+<ul>
+  <li>The stand-in grid is <b>16 x 8</b>. Use <b>TURN</b> for upright layouts.</li>
+  <li>If the lights stay dark, press a key or turn a ring so the script draws again, or reload the script.</li>
+  <li>A real grid on the norns should keep working, with the on-screen one mirroring it.</li>
+  <li>The stand-in goes away when you turn HARD off, or when the norns restarts.</li>
+  <li>If you unplug or plug a grid into the norns while HARD is on, turn HARD off and on again.</li>
+  <li>Scripts differ; if one does not respond, try reloading it with HARD already on.</li>
+</ul>
+
+<h3>Moving scripts between them</h3>
+<p><b>SETUP &gt; Send this script to norns</b> copies the loaded script to the hardware, and
+<b>Get a script from norns</b> fetches one. Windows may ask for the norns' user name and password
+(on a new norns: <code>we</code> and <code>sleep</code>).</p>
+
+<h2 id="daw">In your DAW (tested with Reaper and Ableton)</h2>
+<p>Add <b>Noodles</b> (instrument) or <b>Noodles FX</b> (effect) to a track; rescan plugins if they are not listed.
+Loading it starts Noodles. Use the same sample rate in both.</p>
 <div class="shot">
   <img src="plugin.png" alt="The Noodles plugin">
-  <i style="left:91.5%;top:65%">1</i><i style="left:4.3%;top:79%">2</i><i style="left:81%;top:71.5%">3</i>
+  <i style="left:91%;top:65%">1</i><i style="left:4%;top:79%">2</i><i style="left:80%;top:69%">3</i>
 </div>
 <ol class="marks">
   <li>The <b>arrow</b> shows and hides the knobs.</li>
-  <li><b>CC 1-16</b>: <b>right-click a knob</b> and pick one of the script's parameters. Its name shows over the knob,
-  and you can automate the knob in your DAW. Right-click again to change or remove it.</li>
+  <li><b>The 16 knobs</b>: right-click to assign, as above. Automate them in your DAW like any plugin parameter.</li>
   <li><b>Safety buffer</b>: raise it if the sound crackles.</li>
 </ol>
-<p><b>In Reaper, on the track with Noodles:</b> right-click the track, open <b>Track performance options</b> and tick
-<b>Prevent anticipative FX</b>. The plugin ticks it for you; check it if you hear glitches. Without it the sound glitches when the track plays
-audio, because Reaper works ahead and norns cannot: a bigger buffer does not help.</p>
-<p>Add <b>Noodles</b> (instrument) or <b>Noodles FX</b> (effect) to a track; rescan plugins if they are not listed.
-Loading it starts Noodles. Use the same sample rate in both.
-The computer keys work too: click the plugin first (<code>1 2 3</code>, <code>Q W</code>, <code>A S</code>, <code>Z X</code>, arrows, Enter, Esc). If Reaper keeps the keys, right-click the plugin in the FX list and pick <b>Send all keyboard input to plug-in</b>.
-Notes from the track reach the script by themselves, next to your own controller. For tempo sync set <b>PARAMETERS &gt; CLOCK &gt; source &gt; host</b>.</p>
+<p class="note"><b>In Reaper you do not have to do anything:</b> the plugin ticks <b>Prevent anticipative FX</b> on its track by itself.
+Reaper otherwise works ahead, which norns cannot, and the sound glitches. Only if you still hear that: right-click the
+track, open <b>Track performance options</b> and check that it is ticked. A bigger buffer does not help.</p>
+<p>The computer keys work after you click the plugin. If Reaper keeps the keys, right-click the plugin in the FX list and
+pick <b>Send all keyboard input to plug-in</b>. For tempo sync set <b>PARAMETERS &gt; CLOCK &gt; source &gt; host</b>.</p>
 
-<h2>In VCV Rack 2</h2>
+<h2 id="rack">In VCV Rack 2</h2>
+<p>Add the module (brand <b>Noodles</b>); it starts Noodles.</p>
 <div class="shot">
   <img src="module.png" alt="The Noodles module">
   <i style="left:2%;top:69%">1</i><i style="left:20.5%;top:89%">2</i>
@@ -127,20 +268,34 @@ Notes from the track reach the script by themselves, next to your own controller
   <li><b>TO NORNS</b>: audio in, clock and reset, a note (V/Oct, gate, velocity) and four <b>MOD</b> inputs.</li>
   <li><b>FROM NORNS</b>: notes a script sends to MIDI port 1, and norns' audio.</li>
 </ol>
-<p>Add the module (brand <b>Noodles</b>); it starts Noodles. To use a MOD input, patch one cable at a time and press
-LEARN in <b>PARAMETERS &gt; MAP</b>. Right-click the module for the -5 to 5 V range.</p>
-<p>The computer keys work while the mouse is over the module.</p>
-<p>Only one plugin or module can have Noodles at a time.</p>
+<p>To use a MOD input, patch one cable at a time and press LEARN in <b>PARAMETERS &gt; MAP</b>.
+The computer keys work while the mouse is over the module. The module has the <b>HARD</b> button in its top row too.</p>
+<h3>Extra modules</h3>
+<p>Right-click the Noodles module to add them:</p>
+<div class="mods">
+  <figure style="flex:240"><img src="module-cc.png" alt="The Noodles CC expander"><figcaption>CC expander</figcaption></figure>
+  <figure style="flex:840"><img src="module-grid.png" alt="The Noodles Grid module"><figcaption>Grid</figcaption></figure>
+  <figure style="flex:240"><img src="module-arc.png" alt="The Noodles Arc module"><figcaption>Arc</figcaption></figure>
+</div>
+<table>
+  <tr><th>Module</th><th>What it does</th></tr>
+  <tr><td><b>CC expander (16 knobs)</b></td><td>Keep it beside the Noodles module. Right-click a knob for <b>Script parameter</b>. <kbd>Ctrl</kbd>+drag turns finely.</td></tr>
+  <tr><td><b>Grid (16 x 8)</b></td><td>The grid as a Rack module. <kbd>Shift</kbd>+click holds a key down.</td></tr>
+  <tr><td><b>Arc (4 knobs)</b></td><td>The arc as a Rack module. Its knobs can be mapped with Rack's <b>MIDI-Map</b>. <kbd>Shift</kbd> turns finely.</td></tr>
+</table>
+<p>Only one plugin or Noodles module can have Noodles at a time.</p>
 
-<h2>If something is wrong</h2>
+<h2 id="wrong">If something is wrong</h2>
 <table>
   <tr><th>What happens</th><th>Try</th></tr>
   <tr><td>A script is silent</td><td>Look in <b>PARAMS &gt; EDIT</b> for an engine or output setting. Some scripts send MIDI instead when they find a controller.</td></tr>
   <tr><td>No sound at all</td><td>Check <b>MUTE</b> and <b>OUT</b>, then the soundcard in <b>SETUP</b>.</td></tr>
   <tr><td>Crackles</td><td>Give your soundcard driver and <b>SETUP</b> the same buffer; try 512.</td></tr>
-  <tr><td>Glitches in Reaper when the track plays a sample</td><td>Tick <b>Prevent anticipative FX</b> in the track's <b>Track performance options</b>.</td></tr>
+  <tr><td>Glitches in Reaper when the track plays a sample</td><td>Check that <b>Prevent anticipative FX</b> is ticked in the track's <b>Track performance options</b>.</td></tr>
   <tr><td>"already running"</td><td>Close the other copy; if none is visible, restart the PC.</td></tr>
   <tr><td>Grid stays dark</td><td>Close serialosc, then <b>SYSTEM &gt; DEVICES &gt; GRID</b>, port 1.</td></tr>
+  <tr><td>HARD will not connect</td><td>Check that the norns is on and on the same Wi-Fi, and that <code>norns.local</code> opens in your browser.</td></tr>
+  <tr><td>HARD: grid or arc stays dark</td><td>Press a key or reload the script; turn HARD off and on.</td></tr>
   <tr><td>Anything else</td><td>The logs are in the <code>norns-home</code> folder (<code>norns.log</code>, <code>sclang.log</code>).</td></tr>
 </table>
 </main>
