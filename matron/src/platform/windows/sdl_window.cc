@@ -800,6 +800,8 @@ static void button_press(int c) {
             quit.type = SDL_QUIT;
             SDL_PushEvent(&quit);
         }
+    } else if (c == SKIN_HARD) {
+        hw_switch(hw_state() == HW_OFF);
     } else if (c == SKIN_MUTE) {
         run_lua("_norns.output_mute()");
     } else if (c >= SKIN_PAGE1 && c <= SKIN_PAGE4) {
@@ -868,9 +870,7 @@ static void show_hw(int now, bool failed) {
         mirroring = false;
         pthread_mutex_unlock(&lock);
     }
-    skin.toast = now == HW_ON           ? "CONTROLLING THE HARDWARE NORNS"
-                 : now == HW_CONNECTING ? "Connecting to the hardware norns..."
-                                        : NULL;
+    skin.hard = now; // the HARD button's led
     SDL_SetWindowTitle(the_window, now == HW_ON ? "Noodles - controlling the hardware norns" : "Noodles");
     redraw();
     if (failed) {
@@ -1024,7 +1024,10 @@ void sdl_bridge_run(void) {
             take_drop(ev.drop.file);
             SDL_free(ev.drop.file);
         } else if (ev.type == note_event) {
-            if ((intptr_t)ev.user.data1 == note_count) show_hw(hw_state(), false); // back to what it says
+            if ((intptr_t)ev.user.data1 == note_count) {
+                skin.toast = NULL;
+                redraw();
+            }
         } else if (ev.type == hw_event) {
             show_hw(ev.user.code, ev.user.data1 != NULL);
         } else if (ev.type == create_event) {

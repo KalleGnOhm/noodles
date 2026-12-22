@@ -48,6 +48,7 @@ enum {
     SKIN_FADER = 18, // the OUT fader right of E3 (not on the device): norns' output level
     SKIN_MUTE = 19,  // under it: output off and back
     SKIN_SETUP = 20, // above it, Windows only: soundcard, buffer size, sample rate
+    SKIN_HARD = 21,  // under SETUP, Windows only: the knobs and screen are the hardware norns'
 };
 
 // the MIC button: what reaches norns' input. lit unless OFF
@@ -73,6 +74,7 @@ typedef struct {
     const char *toast; // a short message on the box (import, screenshot), NULL for none
     double out_level;  // the OUT fader, 0-1 (the output level's place on its scale)
     int out_muted;     // MUTE is on
+    int hard;          // HARD: 0 off, 1 connecting, 2 on (HW_*)
 } skin_state_t;
 
 typedef struct {

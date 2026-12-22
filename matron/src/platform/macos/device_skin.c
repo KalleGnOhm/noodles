@@ -25,9 +25,10 @@ static const double bezel_x = 77, bezel_y = 356, bezel_w = 417, bezel_h = 220;
 // the OUT fader and MUTE, right of E3
 static const double fader_x = 913, fader_top = 196, fader_bottom = 486;
 static const double fader_cap_w = 34, fader_cap_h = 18;
-static const double mute_x = 886, mute_y = 520, mute_w = 54, mute_h = 34;
+static const double mute_x = 884, mute_y = 520, mute_w = 58, mute_h = 34;
 static const double bezel_pad = 14;
-static const double setup_x = 886, setup_y = 70; // as wide as MUTE, as high as the top row
+// HARD and SETUP end the top row, SETUP over the OUT fader
+static const double hard_x = 820, setup_x = 884;
 // Noodles' own button: the plugin's window is built without it
 #if defined(_WIN32) && !defined(SKIN_NO_SETUP)
 #define SETUP 1
@@ -65,12 +66,19 @@ static double enc_reach(void) {
 }
 
 // the button row along the top: menu pages on the left, tools on the right, from the left
-// of the bezel to the right of E3 (77-865): 63 wide, 6 apart, 23.5 between the groups
+// of the bezel to the right of E3 (77-865): 63 wide, 6 apart, 23.5 between the groups.
+// with SETUP (Noodles' window) it is 4, 5 and 4 buttons (HARD and SETUP at the end), centred
+// on the window (76-942): 58 wide, 6 apart, 26 between the groups
 typedef struct {
     double x;
     const char *label;
 } button_t;
 static const button_t buttons[] = {
+#if SETUP
+    {76, "MIX"}, {140, "TAPE"}, {204, "HOME"}, {268, "PARAMS"}, // SKIN_PAGE1..4
+    {352, "MIC"}, {416, "GRID"}, {480, "ARC"}, {544, "KEYS"}, {608, "CROW"}, // SKIN_MIC..CROW
+    {692, "MAIDEN"}, {756, "MANUAL"}, // SKIN_MAIDEN, MANUAL
+#else
     {77, "MIX"}, {146, "TAPE"}, {215, "HOME"}, {284, "PARAMS"}, // SKIN_PAGE1..4
 #ifdef SKIN_NO_SETUP
     // the DAW plugin: the track feeds norns, so no MIC (put where it is neither seen nor
@@ -89,9 +97,10 @@ static const button_t buttons[] = {
 #endif
     {733, "MAIDEN"},
     {802, "MANUAL"}, // SKIN_MAIDEN, MANUAL
+#endif
 };
 #define NBUTTONS ((int)(sizeof buttons / sizeof buttons[0]))
-static const double button_y = 70, button_w = 63, button_h = 40;
+static const double button_y = 70, button_w = SETUP ? 58 : 63, button_h = 40;
 
 // the knobs are endless encoders: no pointer, only the knurl moves. one detent turns it by
 // a third of the knurl spacing, so it always visibly moves the right way
@@ -191,8 +200,11 @@ int skin_hit(const skin_geom_t *g, double x, double y) {
         return SKIN_MUTE;
     }
 #if SETUP
-    if (FLAT && p.x >= setup_x - 3 && p.x <= setup_x + mute_w + 3 && p.y >= setup_y - 3 && p.y <= setup_y + 43) {
+    if (FLAT && p.x >= setup_x - 3 && p.x <= setup_x + button_w + 3 && p.y >= button_y - 3 && p.y <= button_y + button_h + 3) {
         return SKIN_SETUP;
+    }
+    if (FLAT && p.x >= hard_x - 3 && p.x <= hard_x + button_w + 3 && p.y >= button_y - 3 && p.y <= button_y + button_h + 3) {
+        return SKIN_HARD;
     }
 #endif
     return SKIN_NONE;
@@ -825,7 +837,7 @@ static void draw_toast(cairo_t *cr, const char *text, int recording) {
     cairo_text_extents(cr, text, &te);
     double dot = recording ? 22 : 0;
     double w = te.x_advance + 36 + dot, h = 36;
-    double right = SKIN_W - 95, cy = 175;
+    double right = fader_x - 40, cy = 175; // clear of the OUT column
     if (w > right - 300) {
         w = right - 300;
     }
@@ -1033,15 +1045,38 @@ void skin_draw_controls(cairo_t *cr, const skin_geom_t *g, const skin_state_t *s
     draw_fader(cr, st);
     if (SETUP && CAPS && FLAT) {
         int down = st->button_down == SKIN_SETUP;
-        keycap(cr, setup_x, setup_y, mute_w, button_h, 7, down, st->hover == SKIN_SETUP, 0);
+        keycap(cr, setup_x, button_y, button_w, button_h, 7, down, st->hover == SKIN_SETUP, 0);
         cairo_select_font_face(cr, "Helvetica Neue", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
-        cairo_set_font_size(cr, 10);
+        cairo_set_font_size(cr, 11);
         cairo_text_extents_t te;
         cairo_text_extents(cr, "SETUP", &te);
-        cairo_move_to(cr, setup_x + (mute_w - te.width) / 2 - te.x_bearing,
-                      setup_y + button_h / 2 - (down ? 0 : 2.5) - te.height / 2 - te.y_bearing);
+        cairo_move_to(cr, setup_x + (button_w - te.width) / 2 - te.x_bearing,
+                      button_y + button_h / 2 - (down ? 0 : 2.5) - te.height / 2 - te.y_bearing);
         flat_rgb(cr, FLAT_SOFT, 1);
         cairo_show_text(cr, "SETUP");
+    }
+    if (SETUP && CAPS && FLAT) {
+        int down = st->button_down == SKIN_HARD;
+        double top = button_y - (down ? -0.5 : 2.5); // the cap's top face
+        keycap(cr, hard_x, button_y, button_w, button_h, 7, down, st->hover == SKIN_HARD, 0);
+        cairo_select_font_face(cr, "Helvetica Neue", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
+        cairo_set_font_size(cr, 11);
+        cairo_text_extents_t te;
+        cairo_text_extents(cr, "HARD", &te);
+        cairo_move_to(cr, hard_x + (button_w - te.width) / 2 - te.x_bearing,
+                      top + button_h / 2 - te.height / 2 - te.y_bearing);
+        flat_rgb(cr, st->hard == 2 ? FLAT_TEXT : FLAT_SOFT, 1);
+        cairo_show_text(cr, "HARD");
+        // its led, top right: blue while on, dim while connecting
+        double lx = hard_x + button_w - 10, ly = top + 9;
+        if (st->hard == 2) {
+            cairo_arc(cr, lx, ly, 6.5, 0, 2 * M_PI);
+            cairo_set_source_rgba(cr, 0.25, 0.62, 1.0, 0.3);
+            cairo_fill(cr);
+        }
+        cairo_arc(cr, lx, ly, 3.5, 0, 2 * M_PI);
+        hex(cr, st->hard == 2 ? "46a6ff" : st->hard == 1 ? "2a5f94" : "17212c", 1);
+        cairo_fill(cr);
     }
     cairo_restore(cr);
 }
