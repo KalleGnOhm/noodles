@@ -10,6 +10,9 @@ extern "C" {
 // over a script that is there already. returns at once; the work is on a thread of its own
 void send_script(const char *folder);
 
+// SETUP > "Get a script from norns": the other way, a folder picked there
+void get_script(void);
+
 #ifdef __cplusplus
 }
 #endif

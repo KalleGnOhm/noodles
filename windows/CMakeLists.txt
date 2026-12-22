@@ -66,7 +66,7 @@ target_compile_definitions(Verdandi PRIVATE
   VERSION_MAJOR=0 VERSION_MINOR=0 VERSION_PATCH=0 VERSION_HASH="windows")
 target_compile_options(Verdandi PRIVATE -include ${W}/include/compat.h)
 target_link_libraries(Verdandi PRIVATE link-c cjson monome PkgConfig::DEPS "${JACK_DIR}/lib/libjack64.dll.a"
-  ws2_32 iphlpapi winmm shell32 dwmapi mpr pthread)
+  ws2_32 iphlpapi winmm shell32 dwmapi mpr ole32 uuid pthread)
 # lua C modules resolve against the executable
 target_link_options(Verdandi PRIVATE -Wl,--export-all-symbols)
 

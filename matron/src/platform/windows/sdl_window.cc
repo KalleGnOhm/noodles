@@ -21,6 +21,7 @@
 #include "jack_client.h"
 #include "grid_mirror.h"
 #include "remote_win.h"
+#include "send_win.h"
 #include "settings_win.h"
 #include <string>
 #include "sdl_bridge.h"
@@ -720,10 +721,11 @@ static void button_press(int c) {
         SDL_SysWMinfo info;
         SDL_VERSION(&info.version);
         std::string controller;
-        bool send = false;
+        int script = 0;
         const bool restart =
-            SDL_GetWindowWMInfo(the_window, &info) && settings_menu(info.info.win.window, &controller, &send);
-        if (send) run_lua("_norns.send_loaded_script()");
+            SDL_GetWindowWMInfo(the_window, &info) && settings_menu(info.info.win.window, &controller, &script);
+        if (script == 1) run_lua("_norns.send_loaded_script()");
+        if (script == 2) get_script();
         if (!controller.empty()) {
             // a long bracket, so that no name needs escaping
             run_lua(("_norns.midi_controller([==[" + controller + "]==])").c_str());
