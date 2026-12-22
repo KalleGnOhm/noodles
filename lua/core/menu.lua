@@ -529,6 +529,18 @@ _norns.knob_params = function(channel)
   f:close()
 end
 
+-- a knob in Noodles' own window (v: 0-16383): the MIDI the plugin's sends, coarse first
+_norns.window_knob = function(knob, v)
+  for id, d in pairs(midi.devices) do
+    if d.name == "virtual" then
+      local status = 175 + knob_channel
+      _norns.midi.event(id, {status, knob, v >> 7})
+      _norns.midi.event(id, {status, knob + 32, v & 127})
+      return
+    end
+  end
+end
+
 -- index 0 takes the knob's parameter away
 _norns.knob_assign = function(knob, index)
   if _norns.hw_on and _norns.hw_on() then return hw_assign(knob, index) end

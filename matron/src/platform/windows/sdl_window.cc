@@ -23,12 +23,14 @@
 #include "hw_norns.h"
 #include "remote_win.h"
 #include "../../../../windows/vst3/drop_sample.h"
+#include "../../../../windows/vst3/knob_menu.h"
 #include "send_win.h"
 #include "settings_win.h"
 #include <string>
 #include "sdl_bridge.h"
 #include "vgrid_skin.h"
 #include "skin_theme.h"
+#include "../../../../windows/vst3/knob_strip.h"
 #include <dwmapi.h>
 #include "vgrid_win.h"
 #include "vpanes.h"
@@ -58,6 +60,51 @@ static bool frame_pending = false;
 static bool stale;
 static Uint32 drawn_at;
 
+//--- the 16 CC knobs under the controls, as the plugin has them (the window thread). a turn is
+// the same MIDI on "virtual" (lua/core/menu.lua), so PMAP and HARD work as they do there
+
+static int knobs_open;           // shown after a click on the arrow in the corner
+static double knobs[16];         // 0-1
+static std::string knob_names[16];
+static int drag_knob = -1;
+static double knob_at;
+static int knob_y;
+static uint64_t names_at = ~0ull;
+static Uint32 names_event;
+
+// the strip's place: under the controls, centred with them
+static double strip_scale(int w, int h, double *ox) {
+    const double sx = (double)w / knob_strip::kWidth;
+    const double sy = (double)h / (knobs_open ? knob_strip::kHeight : knob_strip::kSkin);
+    const double s = sx < sy ? sx : sy;
+    if (ox) *ox = (w - knob_strip::kWidth * s) / 2;
+    return s;
+}
+
+// a mouse position in the strip's units
+static void strip_point(int x, int y, float *u, float *v) {
+    int w = 0, h = 0;
+    SDL_GetWindowSize(the_window, &w, &h);
+    double ox;
+    const double s = strip_scale(w, h, &ox);
+    *u = (float)((x - ox) / s);
+    *v = (float)(y / s);
+}
+
+static void draw_strip(cairo_t *cr, int w, int h) {
+    double ox;
+    const double s = strip_scale(w, h, &ox);
+    cairo_save(cr);
+    cairo_rectangle(cr, 0, knob_strip::kSkin * s, w, h - knob_strip::kSkin * s);
+    cairo_clip(cr);
+    flat_rgb(cr, FLAT_BG, 1);
+    cairo_paint(cr);
+    cairo_translate(cr, ox, 0);
+    cairo_scale(cr, s, s);
+    for (int k = 0; k < 16; k++) knob_strip::knob(cr, k, knobs[k], knob_names[k]);
+    cairo_restore(cr);
+}
+
 static void redraw(bool oled_only = false) {
     if (!the_window) return;
     if (!oled_only) stale = false, drawn_at = SDL_GetTicks();
@@ -68,20 +115,30 @@ static void redraw(bool oled_only = false) {
     }
     SDL_Surface *dst = SDL_GetWindowSurface(the_window);
     if (!dst) return;
-    if (!canvas || geom.w != dst->w || geom.h != dst->h) {
+    double ox;
+    const double s = strip_scale(dst->w, dst->h, &ox);
+    const int top = knobs_open ? (int)(knob_strip::kSkin * s) : dst->h; // the controls' share
+    if (!canvas || cairo_image_surface_get_width(canvas) != dst->w ||
+        cairo_image_surface_get_height(canvas) != dst->h || geom.w != dst->w || geom.h != top) {
         if (canvas_sdl) SDL_FreeSurface(canvas_sdl);
         if (canvas) cairo_surface_destroy(canvas);
         canvas = cairo_image_surface_create(CAIRO_FORMAT_RGB24, dst->w, dst->h);
         canvas_sdl = SDL_CreateRGBSurfaceWithFormatFrom(cairo_image_surface_get_data(canvas), dst->w, dst->h, 32,
                                                         cairo_image_surface_get_stride(canvas),
                                                         SDL_PIXELFORMAT_RGB888);
-        skin_geom(dst->w, dst->h, &geom);
+        skin_geom(dst->w, top, &geom);
         oled_only = false;
     }
     cairo_t *cr = cairo_create(canvas);
     if (!oled_only) {
         skin_draw_static(cr, &geom);
         skin_draw_controls(cr, &geom, &skin);
+        cairo_save(cr);
+        cairo_translate(cr, ox, 0);
+        cairo_scale(cr, s, s);
+        knob_strip::arrow(cr, knobs_open);
+        cairo_restore(cr);
+        if (knobs_open) draw_strip(cr, dst->w, dst->h);
     }
     pthread_mutex_lock(&lock);
     frame_pending = false;
@@ -757,6 +814,133 @@ static void look_menu(void) {
     vpanes_redraw();
 }
 
+// the window grows downwards for the knobs, at the size the controls have
+static void fit_window(void) {
+    if (!the_window || (SDL_GetWindowFlags(the_window) & SDL_WINDOW_MAXIMIZED)) return;
+    int w, h, x, y;
+    SDL_GetWindowSize(the_window, &w, &h);
+    const double s = (double)w / knob_strip::kWidth;
+    h = (int)lrint(s * (knobs_open ? knob_strip::kHeight : knob_strip::kSkin));
+    SDL_SetWindowSize(the_window, w, h);
+    SDL_Rect screen;
+    SDL_GetWindowPosition(the_window, &x, &y);
+    if (SDL_GetDisplayUsableBounds(SDL_GetWindowDisplayIndex(the_window), &screen) == 0 &&
+        y + h > screen.y + screen.h) {
+        const int up = screen.y + screen.h - h;
+        SDL_SetWindowPosition(the_window, x, up > screen.y + 32 ? up : screen.y + 32);
+    }
+}
+
+static void turn_knob(int k, double v) {
+    v = floor((v < 0 ? 0 : v > 1 ? 1 : v) * 16383 + 0.5) / 16383;
+    if (v == knobs[k]) return;
+    knobs[k] = v;
+    char line[64];
+    snprintf(line, sizeof(line), "_norns.window_knob(%d, %d)", k + 1, (int)lrint(v * 16383));
+    run_lua(line);
+    stale = true;
+}
+
+// the names over the knobs follow norns: true when they have changed
+static bool follow_names(void) {
+    const std::wstring home = sn_home();
+    const uint64_t at = sn_params::written(home);
+    if (at == names_at) return false;
+    sn_params now;
+    if (at && !now.read(home)) return false; // being written: next time
+    names_at = at;
+    bool differ = false;
+    for (int k = 0; k < 16; k++) {
+        differ = differ || knob_names[k] != now.knob[k];
+        knob_names[k] = now.knob[k];
+    }
+    return differ;
+}
+
+static Uint32 look_for_names(Uint32 every, void *) {
+    SDL_Event ev;
+    SDL_zero(ev);
+    ev.type = names_event;
+    SDL_PushEvent(&ev);
+    return every;
+}
+
+static void knob_menu(int k) {
+    SDL_SysWMinfo info;
+    SDL_VERSION(&info.version);
+    if (!SDL_GetWindowWMInfo(the_window, &info)) return;
+    const std::wstring home = sn_home();
+    const uint64_t before = sn_params::written(home);
+    run_lua("_norns.knob_params()");
+    for (int i = 0; i < 50 && sn_params::written(home) == before; i++) Sleep(10);
+    Sleep(10); // all of it
+    sn_params p;
+    p.read(home);
+    const int picked = sn_knob_menu(info.info.win.window, k, p, true);
+    if (picked >= 0) {
+        char line[64];
+        snprintf(line, sizeof(line), "_norns.knob_assign(%d, %d)", k + 1, picked);
+        run_lua(line);
+    }
+}
+
+// the arrow and the knobs take their clicks before the controls do
+static bool knobs_handle(const SDL_Event &ev) {
+    if (!the_window) return false;
+    const Uint32 id = SDL_GetWindowID(the_window);
+    float u, v;
+    if (ev.type == names_event) {
+        if (follow_names()) stale = true;
+        return true;
+    }
+    if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.windowID == id) {
+        strip_point(ev.button.x, ev.button.y, &u, &v);
+        const int k = knobs_open ? knob_strip::knobAt(u, v) : -1;
+        if (ev.button.button == SDL_BUTTON_LEFT && knob_strip::onArrow(u, v)) {
+            knobs_open = !knobs_open;
+            grid_setting(".knobs", &knobs_open, true);
+            fit_window();
+            redraw();
+            return true;
+        }
+        if (k >= 0 && ev.button.button == SDL_BUTTON_LEFT) {
+            drag_knob = k;
+            knob_at = knobs[k];
+            knob_y = ev.button.y;
+            return true;
+        }
+        if (k >= 0 && ev.button.button == SDL_BUTTON_RIGHT) {
+            knob_menu(k);
+            return true;
+        }
+        return knobs_open && v >= knob_strip::kSkin; // nothing else down there
+    }
+    if (ev.type == SDL_MOUSEMOTION && drag_knob >= 0) {
+        int w = 0, h = 0;
+        SDL_GetWindowSize(the_window, &w, &h);
+        const double units = (knob_y - ev.motion.y) / strip_scale(w, h, NULL);
+        knob_y = ev.motion.y;
+        knob_at += units / ((SDL_GetModState() & KMOD_SHIFT) ? 1600.0 : 160.0);
+        knob_at = knob_at < 0 ? 0 : knob_at > 1 ? 1 : knob_at;
+        turn_knob(drag_knob, knob_at);
+        return true;
+    }
+    if (ev.type == SDL_MOUSEBUTTONUP && ev.button.button == SDL_BUTTON_LEFT && drag_knob >= 0) {
+        drag_knob = -1;
+        return true;
+    }
+    if (ev.type == SDL_MOUSEWHEEL && ev.wheel.windowID == id && ev.wheel.y && knobs_open) {
+        int x, y;
+        SDL_GetMouseState(&x, &y);
+        strip_point(x, y, &u, &v);
+        const int k = knob_strip::knobAt(u, v);
+        if (k < 0) return v >= knob_strip::kSkin;
+        turn_knob(k, knobs[k] + ev.wheel.y * ((SDL_GetModState() & KMOD_SHIFT) ? 0.125 : 4) / 127.0);
+        return true;
+    }
+    return false;
+}
+
 static void button_down(int x, int y, int clicks) {
     int c = skin_hit(&geom, x, y);
     if (c == SKIN_FADER) {
@@ -1015,9 +1199,12 @@ void sdl_bridge_init(void) {
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
     if (SDL_Init(SDL_INIT_VIDEO) != 0) fprintf(stderr, "window: SDL_Init failed: %s\n", SDL_GetError());
-    create_event = SDL_RegisterEvents(6);
+    create_event = SDL_RegisterEvents(7);
     note_event = create_event + 5;
+    names_event = create_event + 6;
+    grid_setting(".knobs", &knobs_open, false);
     SDL_InitSubSystem(SDL_INIT_TIMER);
+    SDL_AddTimer(300, look_for_names, NULL);
     hw_event = create_event + 4;
     hw_listen(hw_changed, hw_screen, hw_list);
     grid_event = create_event + 3;
@@ -1033,6 +1220,7 @@ void sdl_bridge_run(void) {
     SDL_Event ev;
     while (next_event(&ev)) {
         if (grid_handle(ev)) continue;
+        if (knobs_handle(ev)) continue;
         if (vpanes_handle(ev)) {
             skin_state_t was = skin;
             vpanes_lit(&skin);
@@ -1065,6 +1253,7 @@ void sdl_bridge_run(void) {
             pthread_cond_signal(&done_cond);
             pthread_mutex_unlock(&lock);
             title_bars();
+            fit_window(); // open last time
             redraw();
         } else if (ev.type == frame_event) {
             redraw(true);
