@@ -18,6 +18,7 @@
 
 #include "device_list.h"
 #include "midi_ports.h"
+#include "remote_win.h"
 #include "varc_skin.h"
 #include "vcrow_skin.h"
 #include "vcrow_win.h"
@@ -130,15 +131,19 @@ vgrid_device_t *arc;
 varc_geom_t arc_geom;
 double arc_turns[VARC_RINGS], arc_acc[VARC_RINGS], arc_last;
 int arc_pushed, arc_drag = -1;
+bool arc_rack; // the Rack module wants the arc
 
 void arc_redraw(void) {
     SDL_AtomicSet(&arc_pending, 0);
-    cairo_t *cr = arc ? pane_begin(&arc_pane) : NULL;
-    if (!cr) return;
-    varc_skin_geom(arc_pane.w, arc_pane.h, VARC_RINGS, &arc_geom);
+    if (!arc) return;
     uint8_t ring[VARC_RINGS][VARC_LEDS];
     int intensity;
     vgrid_rings(arc, ring, &intensity);
+    static_assert(sizeof ring == 256, "the module expects 4 x 64");
+    remote_arc(&ring[0][0], intensity);
+    cairo_t *cr = pane_begin(&arc_pane);
+    if (!cr) return;
+    varc_skin_geom(arc_pane.w, arc_pane.h, VARC_RINGS, &arc_geom);
     varc_skin_draw(cr, &arc_geom, arc_pane.w, arc_pane.h, ring, intensity, arc_turns, arc_pushed);
     pane_end(&arc_pane, cr);
 }
@@ -162,14 +167,28 @@ void arc_turn(int n, double ticks) {
     }
 }
 
-void arc_close(void) {
-    for (int n = 0; n < VARC_RINGS; n++) arc_push(n, 0);
-    if (arc_drag >= 0) SDL_CaptureMouse(SDL_FALSE);
-    arc_drag = -1;
+// one virtual arc, seen by its window, the Rack module or both
+void arc_unplug(void) {
+    if (!arc) return;
     // norns lets go of the device first
     dev_list_remove(DEV_TYPE_MONOME, vgrid_path(arc));
     vgrid_close(arc);
     arc = NULL;
+    remote_arc(NULL, 0);
+}
+
+void arc_plug(void) {
+    if (arc) return;
+    arc = vgrid_open_arc(ARC_NAME, VARC_RINGS, post_redraw, &arc_pending);
+    dev_list_add(DEV_TYPE_MONOME, vgrid_path(arc), strdup(ARC_NAME), NULL);
+    arc_redraw();
+}
+
+void arc_close(void) {
+    if (arc) for (int n = 0; n < VARC_RINGS; n++) arc_push(n, 0);
+    if (arc_drag >= 0) SDL_CaptureMouse(SDL_FALSE);
+    arc_drag = -1;
+    if (!arc_rack) arc_unplug();
     pane_close(&arc_pane);
 }
 
@@ -177,8 +196,7 @@ void arc_open(SDL_Window *main_window, double scale) {
     int uw, uh;
     varc_skin_units(VARC_RINGS, &uw, &uh);
     if (!pane_open(&arc_pane, "Noodles arc", uw, uh, main_window, scale, BELOW)) return;
-    arc = vgrid_open_arc(ARC_NAME, VARC_RINGS, post_redraw, &arc_pending);
-    dev_list_add(DEV_TYPE_MONOME, vgrid_path(arc), strdup(ARC_NAME), NULL);
+    arc_plug();
     arc_redraw();
 }
 
@@ -487,7 +505,7 @@ void vpanes_init(void) {
 
 void vpanes_toggle(int button, SDL_Window *main_window, double scale) {
     if (button == SKIN_ARC) {
-        if (arc) arc_close();
+        if (arc_pane.win) arc_close();
         else arc_open(main_window, scale);
     } else if (button == SKIN_KEYS) {
         if (keys_on) keys_close();
@@ -498,6 +516,20 @@ void vpanes_toggle(int button, SDL_Window *main_window, double scale) {
     }
 }
 
+void vpanes_arc_rack(bool wanted) {
+    arc_rack = wanted;
+    if (wanted) arc_plug();
+    else if (!arc_pane.win) arc_unplug();
+}
+
+void vpanes_arc_turn(int ring, int ticks) {
+    if (arc && ring >= 0 && ring < VARC_RINGS) arc_turn(ring, ticks);
+}
+
+void vpanes_arc_push(int ring, bool down) {
+    if (arc && ring >= 0 && ring < VARC_RINGS) arc_push(ring, down);
+}
+
 void vpanes_redraw(void) {
     arc_redraw();
     keys_redraw();
@@ -505,7 +537,7 @@ void vpanes_redraw(void) {
 }
 
 void vpanes_lit(skin_state_t *skin) {
-    skin->arc_open = arc != NULL;
+    skin->arc_open = arc_pane.win != NULL;
     skin->keys_open = keys_on;
     skin->crow_open = crow != NULL;
 }

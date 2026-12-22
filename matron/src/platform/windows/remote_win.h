@@ -12,6 +12,11 @@ void remote_state(const void *state, int size, int style);
 // a new 128x64 picture, rows of `stride` bytes
 void remote_frame(const unsigned char *data, int stride);
 
+// the virtual grid's lights (16 x 16 bytes, row by row); cols 0: no grid
+void remote_grid(int cols, int rows, const unsigned char *level, int intensity);
+// the virtual arc's rings (4 x 64 bytes); NULL: no arc
+void remote_arc(const unsigned char *level, int intensity);
+
 #ifdef __cplusplus
 }
 #endif

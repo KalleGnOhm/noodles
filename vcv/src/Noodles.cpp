@@ -7,6 +7,8 @@
 #include <cmath>
 
 #include "cc.hpp"
+#include "grid.hpp"
+#include "arc.hpp"
 #include "link.h"
 #include "panel.hpp"
 
@@ -356,11 +358,26 @@ struct NoodlesWidget : ModuleWidget {
         ModuleWidget::step();
     }
 
+    static ModuleWidget *create(Model *model) {
+        engine::Module *m = model->createModule();
+        APP->engine->addModule(m);
+        return model->createModuleWidget(m);
+    }
+
+    // the grid and arc can be anywhere: the free place nearest to under this module
+    void addAnywhere(Model *model) {
+        ModuleWidget *w = create(model);
+        APP->scene->rack->addModule(w);
+        APP->scene->rack->setModulePosNearest(w, box.pos.plus(Vec(0, box.size.y)));
+        history::ModuleAdd *h = new history::ModuleAdd;
+        h->name = "add " + model->name;
+        h->setModule(w);
+        APP->history->push(h);
+    }
+
     // beside this one, to the right if there is room to push the others along
     void addExpander() {
-        engine::Module *m = modelNoodlesCC->createModule();
-        APP->engine->addModule(m);
-        ModuleWidget *w = modelNoodlesCC->createModuleWidget(m);
+        ModuleWidget *w = create(modelNoodlesCC);
         APP->scene->rack->updateModuleOldPositions();
         APP->scene->rack->addModule(w);
         APP->scene->rack->setModulePosForce(w, box.pos.plus(Vec(box.size.x, 0)));
@@ -378,6 +395,8 @@ struct NoodlesWidget : ModuleWidget {
         if (!m) return;
         menu->addChild(new MenuSeparator);
         menu->addChild(createMenuItem("Add CC expander (16 knobs)", "", [=]() { addExpander(); }, m->knobs() != NULL));
+        menu->addChild(createMenuItem("Add grid (16 x 8)", "", [=]() { addAnywhere(modelNoodlesGrid); }, noodlesGrids > 0));
+        menu->addChild(createMenuItem("Add arc (4 knobs)", "", [=]() { addAnywhere(modelNoodlesArc); }, noodlesArcs > 0));
         menu->addChild(createIndexSubmenuItem(
             "Clock pulses per beat", {"1", "2", "4", "24"},
             [=]() { return m->ppqn == 1 ? 0 : m->ppqn == 2 ? 1 : m->ppqn == 4 ? 2 : 3; },
@@ -408,9 +427,15 @@ struct NoodlesWidget : ModuleWidget {
 
 Model *modelNoodles = createModel<Noodles, NoodlesWidget>("Noodles");
 Model *modelNoodlesCC = createModel<NoodlesCC, NoodlesCCWidget>("NoodlesCC");
+Model *modelNoodlesGrid = createModel<NoodlesGrid, NoodlesGridWidget>("NoodlesGrid");
+int noodlesGrids = 0;
+Model *modelNoodlesArc = createModel<NoodlesArc, NoodlesArcWidget>("NoodlesArc");
+int noodlesArcs = 0;
 
 void init(Plugin *p) {
     pluginInstance = p;
     p->addModel(modelNoodles);
     p->addModel(modelNoodlesCC);
+    p->addModel(modelNoodlesGrid);
+    p->addModel(modelNoodlesArc);
 }

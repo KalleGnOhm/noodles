@@ -155,6 +155,8 @@ static vgrid_device_t *vgrid;
 static vgrid_geom_t grid_geom;
 static uint8_t grid_held[VGRID_MAX][VGRID_MAX];
 static int grid_size;                            // 1-3: 64, 128, 256 (vgrid_sizes); 0 = not read yet
+static int grid_cols, grid_rows;                 // of the plugged device, unturned
+static bool grid_rack;                           // the module "Noodles Grid" wants one
 static int grid_mouse_c = -1, grid_mouse_r = -1; // key held by the left button
 static int grid_turn;                            // the rotation the window is drawn for
 // TURN: quarter turns added by hand, for scripts that draw sideways for a grid held upright
@@ -171,6 +173,16 @@ static void grid_changed(void *) {
         ev.type = grid_event;
         if (SDL_PushEvent(&ev) < 1) SDL_AtomicSet(&grid_pending, 0);
     }
+}
+
+// for the Rack module, as the device has them
+static void publish_grid(void) {
+    if (!vgrid) return;
+    uint8_t level[VGRID_MAX][VGRID_MAX];
+    int intensity;
+    vgrid_levels(vgrid, level, &intensity);
+    static_assert(sizeof(level) == 256, "the module expects 16 x 16");
+    remote_grid(grid_cols, grid_rows, &level[0][0], intensity);
 }
 
 // the size as the script sees it: rows and columns change places on a quarter turn
@@ -233,6 +245,7 @@ static void grid_follow_turn(void) {
 
 static void grid_redraw(void) {
     SDL_AtomicSet(&grid_pending, 0);
+    publish_grid();
     if (!grid_window || !vgrid) return;
     grid_follow_turn();
     SDL_Surface *dst = SDL_GetWindowSurface(grid_window);
@@ -301,12 +314,29 @@ static void grid_setting(const char *name, int *value, bool save) {
     fclose(f);
 }
 
-static void close_grid(void) {
-    if (!grid_window) return;
+// one virtual grid, seen by its window, the Rack module or both
+static void unplug_grid(void) {
+    if (!vgrid) return;
     // norns lets go of the device first
     dev_list_remove(DEV_TYPE_MONOME, vgrid_path(vgrid));
     vgrid_close(vgrid);
     vgrid = NULL;
+    remote_grid(0, 0, NULL, 0);
+}
+
+static void plug_grid(int cols, int rows) {
+    if (vgrid && cols == grid_cols && rows == grid_rows) return;
+    unplug_grid();
+    grid_cols = cols;
+    grid_rows = rows;
+    vgrid = vgrid_open("virtual grid", cols, rows, grid_changed, NULL);
+    dev_list_add(DEV_TYPE_MONOME, vgrid_path(vgrid), strdup("virtual grid"), NULL);
+    grid_changed(NULL);
+}
+
+static void close_grid(void) {
+    if (!grid_window) return;
+    if (!grid_rack) unplug_grid();
     SDL_DestroyWindow(grid_window);
     grid_window = NULL;
     memset(grid_held, 0, sizeof(grid_held));
@@ -345,8 +375,7 @@ static void open_grid(void) {
         grid_user_turn = turn & 3;
     }
     grid_turn = 0;
-    vgrid = vgrid_open("virtual grid", cols, rows, grid_changed, NULL);
-    dev_list_add(DEV_TYPE_MONOME, vgrid_path(vgrid), strdup("virtual grid"), NULL);
+    plug_grid(cols, rows);
     skin.grid_open = 1;
     grid_redraw();
 }
@@ -707,6 +736,25 @@ static void handle_show(int kind, int n, int value) {
         return;
     } else if (kind == REMOTE + 6) { // SN_RESET
         run_lua("_norns.output_reset()");
+        return;
+    } else if (kind == REMOTE + 8) { // SN_GRID_KEY
+        const int x = n & 15, y = n >> 4;
+        if (vgrid && x < grid_cols && y < grid_rows) vgrid_key(vgrid, x, y, value != 0);
+        return;
+    } else if (kind == REMOTE + 9) { // SN_GRID_PLUG
+        grid_rack = value != 0;
+        // a window's grid keeps its own size; alone, the module's is a 128
+        if (grid_rack && !vgrid) plug_grid(16, 8);
+        else if (!grid_rack && !grid_window) unplug_grid();
+        return;
+    } else if (kind == REMOTE + 10) { // SN_ARC_ENC
+        vpanes_arc_turn(n, value);
+        return;
+    } else if (kind == REMOTE + 11) { // SN_ARC_KEY
+        vpanes_arc_push(n, value != 0);
+        return;
+    } else if (kind == REMOTE + 12) { // SN_ARC_PLUG
+        vpanes_arc_rack(value != 0);
         return;
     } else if (kind == REMOTE + 7) { // SN_NUDGE: as handle_key does
         post_enc(n + 10, value);

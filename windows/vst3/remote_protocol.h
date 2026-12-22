@@ -19,6 +19,26 @@ typedef struct {
     uint8_t state[256];       // the window's skin_state_t (device_skin.h), toast left out
 } sn_screen_t;
 
+// the virtual grid's lights, for the module "Noodles Grid". as the device has them, unturned
+#define SN_GRID_NAME "Local\\NoodlesGrid"
+
+typedef struct {
+    uint32_t frame;              // counts up with every change
+    int32_t cols, rows;          // 0: no grid is plugged in
+    int32_t intensity;           // 0-15
+    uint8_t level[16][16];       // [y][x], 0-15
+} sn_grid_t;
+
+// the virtual arc's rings, for the module "Noodles Arc"
+#define SN_ARC_NAME "Local\\NoodlesArc"
+
+typedef struct {
+    uint32_t frame;              // counts up with every change
+    int32_t plugged;             // 0: no arc is plugged in
+    int32_t intensity;           // 0-15
+    uint8_t level[4][64];        // [ring][led], 0-15, led 0 at the top, clockwise
+} sn_arc_t;
+
 enum {
     SN_KEY = 1,    // n: 1-3, value: 1 down, 0 up
     SN_ENC = 2,    // n: 1-3, value: steps
@@ -27,6 +47,11 @@ enum {
     SN_STEP = 5,   // value: steps of the output level
     SN_RESET = 6,  // the output level back to 0 dB
     SN_NUDGE = 7,  // n: 1-3, value: presses of a computer key, one menu step each
+    SN_GRID_KEY = 8,  // n: x + y * 16, value: 1 down, 0 up
+    SN_GRID_PLUG = 9, // value: 1 a module wants a grid (said again and again), 0 no more
+    SN_ARC_ENC = 10,  // n: ring 0-3, value: ticks turned (1024 to the turn)
+    SN_ARC_KEY = 11,  // n: ring 0-3, value: 1 pushed, 0 let go
+    SN_ARC_PLUG = 12, // as SN_GRID_PLUG
 };
 
 // the computer keys of the norns window (window_keys.c), for the plugin and the module.

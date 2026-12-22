@@ -16,3 +16,7 @@ bool vpanes_handle(const SDL_Event &ev);
 void vpanes_redraw(void);
 // which buttons are lit
 void vpanes_lit(skin_state_t *skin);
+// the Rack module "Noodles Arc": it wants the arc (or no longer), turns it, pushes it
+void vpanes_arc_rack(bool wanted);
+void vpanes_arc_turn(int ring, int ticks);
+void vpanes_arc_push(int ring, bool down);

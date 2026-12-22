@@ -17,6 +17,18 @@
       "name": "Noodles CC",
       "description": "Sixteen knobs for Noodles: CC 1-16, beside the Noodles module",
       "tags": ["Expander", "Controller", "MIDI"]
+    },
+    {
+      "slug": "NoodlesGrid",
+      "name": "Noodles Grid",
+      "description": "A 16 x 8 grid for Noodles scripts",
+      "tags": ["Controller", "Visual"]
+    },
+    {
+      "slug": "NoodlesArc",
+      "name": "Noodles Arc",
+      "description": "An arc with four rings for Noodles scripts",
+      "tags": ["Controller", "Visual"]
     }
   ]
 }

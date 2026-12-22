@@ -75,3 +75,27 @@ void view_send(int kind, int n, int value) {
     addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     sendto(sock, (const char *)&c, sizeof(c), 0, (sockaddr *)&addr, sizeof(addr));
 }
+
+bool view_grid(sn_grid_t &g) {
+    HANDLE map = view_running() ? OpenFileMappingA(FILE_MAP_READ, FALSE, SN_GRID_NAME) : NULL;
+    if (!map) return false;
+    const sn_grid_t *s = (const sn_grid_t *)MapViewOfFile(map, FILE_MAP_READ, 0, 0, sizeof(sn_grid_t));
+    if (s) {
+        memcpy(&g, s, sizeof(g));
+        UnmapViewOfFile(s);
+    }
+    CloseHandle(map);
+    return s != NULL && g.cols > 0;
+}
+
+bool view_arc(sn_arc_t &a) {
+    HANDLE map = view_running() ? OpenFileMappingA(FILE_MAP_READ, FALSE, SN_ARC_NAME) : NULL;
+    if (!map) return false;
+    const sn_arc_t *s = (const sn_arc_t *)MapViewOfFile(map, FILE_MAP_READ, 0, 0, sizeof(sn_arc_t));
+    if (s) {
+        memcpy(&a, s, sizeof(a));
+        UnmapViewOfFile(s);
+    }
+    CloseHandle(map);
+    return s != NULL && a.plugged;
+}

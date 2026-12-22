@@ -8,6 +8,8 @@
 #include "remote_win.h"
 
 static sn_screen_t *screen;
+static sn_grid_t *grid;
+static sn_arc_t *arc;
 static void (*on_control)(int kind, int n, int value);
 
 static DWORD WINAPI listen_thread(LPVOID arg) {
@@ -15,7 +17,7 @@ static DWORD WINAPI listen_thread(LPVOID arg) {
     for (;;) {
         sn_control_t c;
         int got = recv(s, (char *)&c, sizeof(c), 0);
-        if (got == (int)sizeof(c) && c.kind >= SN_KEY && c.kind <= SN_NUDGE) {
+        if (got == (int)sizeof(c) && c.kind >= SN_KEY && c.kind <= SN_ARC_PLUG) {
             if ((c.kind == SN_KEY || c.kind == SN_ENC || c.kind == SN_NUDGE) && (c.n < 1 || c.n > 3)) continue;
             on_control(c.kind, c.n, c.value);
         }
@@ -28,6 +30,12 @@ void remote_init(void (*control)(int kind, int n, int value)) {
     CreateMutexA(NULL, FALSE, SN_RUNNING_NAME); // until this process ends
     HANDLE map = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, sizeof(sn_screen_t), SN_SCREEN_NAME);
     if (map) screen = (sn_screen_t *)MapViewOfFile(map, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(sn_screen_t));
+
+    HANDLE gmap = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, sizeof(sn_grid_t), SN_GRID_NAME);
+    if (gmap) grid = (sn_grid_t *)MapViewOfFile(gmap, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(sn_grid_t));
+
+    HANDLE amap = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, sizeof(sn_arc_t), SN_ARC_NAME);
+    if (amap) arc = (sn_arc_t *)MapViewOfFile(amap, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(sn_arc_t));
 
     WSADATA wsa;
     WSAStartup(MAKEWORD(2, 2), &wsa);
@@ -55,4 +63,23 @@ void remote_frame(const unsigned char *data, int stride) {
     if (!screen) return;
     for (int y = 0; y < 64; y++) memcpy(screen->pixels[y], data + y * stride, sizeof(screen->pixels[y]));
     screen->frame++;
+}
+
+void remote_grid(int cols, int rows, const unsigned char *level, int intensity) {
+    if (!grid) return;
+    grid->cols = cols;
+    grid->rows = rows;
+    grid->intensity = intensity;
+    if (level) memcpy(grid->level, level, sizeof(grid->level));
+    else memset(grid->level, 0, sizeof(grid->level));
+    grid->frame++;
+}
+
+void remote_arc(const unsigned char *level, int intensity) {
+    if (!arc) return;
+    arc->plugged = level != NULL;
+    arc->intensity = intensity;
+    if (level) memcpy(arc->level, level, sizeof(arc->level));
+    else memset(arc->level, 0, sizeof(arc->level));
+    arc->frame++;
 }

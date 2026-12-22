@@ -18,3 +18,7 @@ void view_launch();
 // false: Noodles is not running. fills v when there is something newer than *frame
 bool view_read(NornsView &v, uint32_t *frame);
 void view_send(int kind, int n, int value);
+// false: there is no grid to show
+bool view_grid(sn_grid_t &g);
+// false: there is no arc to show
+bool view_arc(sn_arc_t &a);
