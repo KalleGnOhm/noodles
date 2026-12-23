@@ -48,3 +48,6 @@ maiden-repl/maiden-repl
 .DS_Store
 dist/
 build-windows/
+
+# the idea board: kept on the PC
+IDEAS.md

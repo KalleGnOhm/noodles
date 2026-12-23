@@ -36,6 +36,7 @@ An unofficial port, **not made or supported by monome**, built on
 - [A script does not work: what we need](GETTING-SCRIPTS.md#a-script-does-not-work-what-we-need)
 - [Report a problem](../../issues/new/choose) (please ask here, not at monome)
 - [What was changed for Windows](windows/CHANGES.md)
+- [Credits](CREDITS.md): the people whose work this is
 
 ## Windows 11 and Windows 10
 
