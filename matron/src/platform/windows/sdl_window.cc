@@ -1220,7 +1220,12 @@ static void handle_show(int kind, int n, int value) {
 }
 
 static int next_event(SDL_Event *ev) {
-    if (stale && (!SDL_PollEvent(NULL) || SDL_GetTicks() - drawn_at > 40)) redraw();
+    if (stale && (!SDL_PollEvent(NULL) || SDL_GetTicks() - drawn_at > 40)) {
+        redraw();
+        // counted from the end: a redraw slower than 40 ms (a big window) would otherwise be done
+        // after every event, and a turned knob's steps would pile up behind it
+        drawn_at = SDL_GetTicks();
+    }
     return SDL_WaitEvent(ev);
 }
 
