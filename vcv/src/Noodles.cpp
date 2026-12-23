@@ -318,7 +318,7 @@ struct Labels : TransparentWidget {
         text(139.4f, 4.6f, 10, soft, "BUSY");
         text(124.f, 4.6f, 9, soft, "ver." NOODLES_VERSION);
         const char *in[] = {"IN L", "IN R", "CLOCK", "RESET", "V/OCT", "GATE", "VEL", "MOD 1", "MOD 2", "MOD 3", "MOD 4"};
-        const char *out[] = {"OUT L", "OUT R", "BEND", "PRESS", "V/OCT", "GATE", "VEL", "CC 1", "CC 2", "CC 3", "CC 4"};
+        const char *out[] = {"OUT L", "OUT R", "V/OCT", "GATE", "VEL", "BEND", "PRESS", "CC 1", "CC 2", "CC 3", "CC 4"};
         for (int c = 0; c < 11; c++) text(inColumn(c), ROW1 - 7, 10, soft, in[c]);
         for (int c = 0; c < 11; c++) text(inColumn(c), ROW2 - 7, 10, amber, out[c]);
         text(76.2f, 89.8f, 11, nvgRGB(0xff, 0xff, 0xff), "TO NORNS");
@@ -371,8 +371,8 @@ struct NoodlesWidget : ModuleWidget {
         const int inputsInOrder[] = {Noodles::IN_L, Noodles::IN_R, Noodles::CLOCK, Noodles::RESET,
                                      Noodles::VOCT, Noodles::GATE, Noodles::VEL, Noodles::MOD1,
                                      Noodles::MOD2, Noodles::MOD3, Noodles::MOD4};
-        const int outputsInOrder[] = {Noodles::OUT_L, Noodles::OUT_R, Noodles::BEND_OUT, Noodles::PRESS_OUT,
-                                      Noodles::VOCT_OUT, Noodles::GATE_OUT, Noodles::VEL_OUT, Noodles::CC1_OUT,
+        const int outputsInOrder[] = {Noodles::OUT_L, Noodles::OUT_R, Noodles::VOCT_OUT, Noodles::GATE_OUT,
+                                      Noodles::VEL_OUT, Noodles::BEND_OUT, Noodles::PRESS_OUT, Noodles::CC1_OUT,
                                       Noodles::CC2_OUT, Noodles::CC3_OUT, Noodles::CC4_OUT};
         for (int c = 0; c < 11; c++)
             addInput(createInputCentered<PJ301MPort>(mm2px(Vec(inColumn(c), ROW1)), module, inputsInOrder[c]));
