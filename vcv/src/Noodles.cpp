@@ -21,7 +21,8 @@ static const int BLOCK_MAX = 2048;
 struct Noodles : Module {
     enum ParamId { PARAMS_LEN };
     enum InputId { IN_L, IN_R, CLOCK, RESET, VOCT, GATE, VEL, MOD1, MOD2, MOD3, MOD4, INPUTS_LEN };
-    enum OutputId { OUT_L, OUT_R, VOCT_OUT, GATE_OUT, VEL_OUT, OUTPUTS_LEN };
+    enum OutputId { OUT_L, OUT_R, VOCT_OUT, GATE_OUT, VEL_OUT, BEND_OUT, PRESS_OUT, CC1_OUT, CC2_OUT, CC3_OUT,
+                    CC4_OUT, OUTPUTS_LEN };
     enum LightId { LINK_LIGHT, BUSY_LIGHT, LIGHTS_LEN };
 
     NornsLink *link = link_new();
@@ -57,6 +58,7 @@ struct Noodles : Module {
     float vel[16] = {};
     bool on[16] = {};
     float retrigger[16] = {};
+    float bend = 0, press = 0, ccOut[4] = {}; // volts
     uint8_t status = 0, data[2] = {};
     int have = 0;
 
@@ -74,6 +76,9 @@ struct Noodles : Module {
         configOutput(VOCT_OUT, "Pitch from norns (V/Oct)");
         configOutput(GATE_OUT, "Gate from norns");
         configOutput(VEL_OUT, "Velocity from norns");
+        configOutput(BEND_OUT, "Pitch bend from norns (-5 to 5 V)");
+        configOutput(PRESS_OUT, "Channel pressure from norns (0-10 V)");
+        for (int k = 0; k < 4; k++) configOutput(CC1_OUT + k, string::f("CC %d from norns (0-10 V)", k + 1));
         for (int k = 0; k < MODS; k++) configInput(MOD1 + k, string::f("Modulation %d (CC %d)", k + 1, k + 1));
         for (int &h : held) h = -1;
         std::fill(modSent, modSent + CC_KNOBS, -1);
@@ -170,6 +175,15 @@ struct Noodles : Module {
                 if (note[i] == data[0]) on[i] = false;
         } else if (kind == 0xb0 && (data[0] == 120 || data[0] == 123)) {
             for (bool &o : on) o = false;
+        } else if (kind == 0xb0 && data[0] >= 1 && data[0] <= 4) {
+            ccOut[data[0] - 1] = data[1] / 12.7f;
+        } else if (kind == 0xb0 && data[0] == 121) { // reset all controllers
+            bend = press = 0;
+        } else if (kind == 0xd0) {
+            press = data[0] / 12.7f;
+        } else if (kind == 0xe0) {
+            int v = (data[0] | data[1] << 7) - 8192; // full down, middle, full up: -5, 0, 5 V
+            bend = v * 5.f / (v < 0 ? 8192.f : 8191.f);
         }
     }
 
@@ -257,6 +271,9 @@ struct Noodles : Module {
                 for (size_t i = 0; i < n; i++) parse(midi[i]);
         }
 
+        outputs[BEND_OUT].setVoltage(bend);
+        outputs[PRESS_OUT].setVoltage(press);
+        for (int k = 0; k < 4; k++) outputs[CC1_OUT + k].setVoltage(ccOut[k]);
         outputs[VOCT_OUT].setChannels(voices);
         outputs[GATE_OUT].setChannels(voices);
         outputs[VEL_OUT].setChannels(voices);
@@ -286,9 +303,8 @@ struct Noodles : Module {
 };
 
 // jack positions (mm) and the words over them, on a 30 HP panel: what goes in along the upper
-// row, what comes out centred under it
+// row, what comes out in the same columns under it
 static float inColumn(int c) { return 76.2f + (c - 5) * 13.f; }   // 11 of them
-static float outColumn(int c) { return 76.2f + (c - 2) * 16.f; }  // 5
 static const float ROW1 = 101.f, ROW2 = 122.f;
 
 struct Labels : TransparentWidget {
@@ -302,9 +318,9 @@ struct Labels : TransparentWidget {
         text(139.4f, 4.6f, 10, soft, "BUSY");
         text(124.f, 4.6f, 9, soft, "ver." NOODLES_VERSION);
         const char *in[] = {"IN L", "IN R", "CLOCK", "RESET", "V/OCT", "GATE", "VEL", "MOD 1", "MOD 2", "MOD 3", "MOD 4"};
-        const char *out[] = {"V/OCT", "GATE", "VEL", "OUT L", "OUT R"};
+        const char *out[] = {"OUT L", "OUT R", "BEND", "PRESS", "V/OCT", "GATE", "VEL", "CC 1", "CC 2", "CC 3", "CC 4"};
         for (int c = 0; c < 11; c++) text(inColumn(c), ROW1 - 7, 10, soft, in[c]);
-        for (int c = 0; c < 5; c++) text(outColumn(c), ROW2 - 7, 10, amber, out[c]);
+        for (int c = 0; c < 11; c++) text(inColumn(c), ROW2 - 7, 10, amber, out[c]);
         text(76.2f, 89.8f, 11, nvgRGB(0xff, 0xff, 0xff), "TO NORNS");
         text(76.2f, 110.8f, 11, amber, "FROM NORNS");
     }
@@ -355,12 +371,13 @@ struct NoodlesWidget : ModuleWidget {
         const int inputsInOrder[] = {Noodles::IN_L, Noodles::IN_R, Noodles::CLOCK, Noodles::RESET,
                                      Noodles::VOCT, Noodles::GATE, Noodles::VEL, Noodles::MOD1,
                                      Noodles::MOD2, Noodles::MOD3, Noodles::MOD4};
-        const int outputsInOrder[] = {Noodles::VOCT_OUT, Noodles::GATE_OUT, Noodles::VEL_OUT, Noodles::OUT_L,
-                                      Noodles::OUT_R};
+        const int outputsInOrder[] = {Noodles::OUT_L, Noodles::OUT_R, Noodles::BEND_OUT, Noodles::PRESS_OUT,
+                                      Noodles::VOCT_OUT, Noodles::GATE_OUT, Noodles::VEL_OUT, Noodles::CC1_OUT,
+                                      Noodles::CC2_OUT, Noodles::CC3_OUT, Noodles::CC4_OUT};
         for (int c = 0; c < 11; c++)
             addInput(createInputCentered<PJ301MPort>(mm2px(Vec(inColumn(c), ROW1)), module, inputsInOrder[c]));
-        for (int c = 0; c < 5; c++)
-            addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(outColumn(c), ROW2)), module, outputsInOrder[c]));
+        for (int c = 0; c < 11; c++)
+            addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(inColumn(c), ROW2)), module, outputsInOrder[c]));
         addChild(createLightCentered<MediumLight<YellowLight>>(mm2px(Vec(6.f, 4.6f)), module, Noodles::LINK_LIGHT));
         addChild(createLightCentered<MediumLight<RedLight>>(mm2px(Vec(146.4f, 4.6f)), module, Noodles::BUSY_LIGHT));
         if (module) view_launch(); // as the DAW plugin does

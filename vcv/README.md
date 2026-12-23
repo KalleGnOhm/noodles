@@ -11,7 +11,8 @@ norns' screen, keys, encoders and buttons on the panel. Adding the module starts
   time. Range 0 to 10 V, or -5 to 5 V (right-click).
 - **IN / OUT:** audio into norns and back.
 - **V/OCT, GATE, VEL (upper row):** notes to norns. They arrive on the MIDI device "virtual".
-- **FROM NORNS:** what a script sends to the "virtual" MIDI device, as V/Oct, gate, velocity.
+- **FROM NORNS:** what a script sends to the "virtual" MIDI device, as V/Oct, gate, velocity, pitch bend (BEND, -5 to 5 V), channel pressure (PRESS)
+  and CC 1 to 4.
 - **CLOCK, RESET:** set PARAMS > CLOCK > source to "host" on norns. Pulses per beat: right-click.
 - **LINK** lights when connected. **BUSY** means a DAW plugin or another module has Noodles.
 
