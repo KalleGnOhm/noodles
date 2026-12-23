@@ -13,10 +13,16 @@ audio, notes, clock and knobs back and forth, and show the norns window inside y
 |---|---|---|---|
 | Runs the scripts | yes | no, the program does | no, the program does |
 | Needs Noodles installed | it is Noodles | yes, and starts it for you | yes, and starts it for you |
+| Audio input from | your soundcard | the DAW track (**Noodles FX**) | the module's IN L / IN R jacks |
 | Sound goes | to your soundcard | to the DAW track | to the module's jacks |
+
+In the plugin and the module, norns gets its audio input from the DAW or from Rack, not from your
+soundcard's inputs.
 
 What this means in practice:
 
+- **Scripts that work on incoming sound** (effects, loopers, granular) need **Noodles FX** in your
+  DAW. The **Noodles** instrument has no audio input: use it for scripts that make their own sound.
 - **One at a time.** There is one norns, so only one plugin or module can use it. A second copy in
   the same project does not give you a second norns.
 - **Same sample rate** in your DAW and in Noodles.
@@ -45,8 +51,8 @@ No hardware needed: both are on screen. Real ones work too.
 ## In your DAW
 
 **Noodles** (instrument) and **Noodles FX** (effect), tested with Reaper and Ableton. Add one to a
-track and it starts the program. The effect sends the track's audio into norns, and the 16 knobs
-can be automated like any plugin's.
+track and it starts the program. Use **Noodles FX** for effect scripts: it sends the track's audio
+into norns. The 16 knobs can be automated like any plugin's.
 
 <p align="center"><img src="windows/guide/plugin.png" width="700" alt="The Noodles plugin"></p>
 
