@@ -75,14 +75,16 @@ No hardware needed: both are on screen. Real ones work too.
 
 **Noodles** (instrument) and **Noodles FX** (effect), tested with Reaper and Ableton. Add one to a
 track and it starts the program. Use **Noodles FX** for effect scripts: it sends the track's audio
-into norns. The 16 knobs can be automated like any plugin's.
+into norns. The 16 knobs can be automated like any plugin's. A script that sends MIDI, such as a
+sequencer, can play the synths in your DAW.
 
 <p align="center"><img src="windows/guide/plugin.png" width="700" alt="The Noodles plugin"></p>
 
 ## In VCV Rack 2
 
 The module starts the program too. Patch audio, clock, reset, notes and four modulation inputs
-into norns, and take its audio and notes back out on jacks.
+into norns, and take back out on jacks its audio and what a script plays: notes, pitch bend,
+pressure and CC 1-4.
 
 <p align="center"><img src="windows/guide/module.png" width="600" alt="The Noodles module"></p>
 

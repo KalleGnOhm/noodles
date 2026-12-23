@@ -78,3 +78,8 @@ These are third-party downloads that live beside the repository:
 - The plugin's knobs are behind an arrow in the corner, and send 14-bit CC (n and n+32).
 - `lua/core/menu/params.lua`: a mapped CC 0-31 takes its fine part from CC 32-63 that follows
   it (14 bit), for the plugin and other high resolution controllers.
+
+## 0.1.1
+- VST3 plugin: MIDI output, so a script that sends to the "virtual" device can play the DAW's synths.
+- VCV module: BEND, PRESS and CC 1-4 jacks. FROM NORNS now sits under TO NORNS, jack for jack.
+- Manual: playing hardware synths and the DAW's synths from a script.
