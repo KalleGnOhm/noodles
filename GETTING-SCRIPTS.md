@@ -3,6 +3,15 @@
 Noodles comes without scripts. They are made by the norns community, each by its own author, and
 there are a few ways to get them.
 
+## Where to find them
+
+- **[splines.cc](https://splines.cc/)**: a community catalog of monome scripts, with search and filters.
+- **[The lines library](https://llllllll.co/tags/c/library/18/norns/15)**: each norns script's own thread on the
+  monome community forum, with notes, videos and help from its author.
+
+Copy the script's `;install` line there, then use **SETUP > Install a script from a link**. Please keep problems that
+only happen in Noodles [here](../../issues/new/choose), not with the script's author or monome.
+
 ## From the catalog (the easiest)
 
 1. Press **MAIDEN**. The norns editor opens in your browser.

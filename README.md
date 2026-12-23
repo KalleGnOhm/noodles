@@ -31,7 +31,8 @@ What this means in practice:
 An unofficial port, **not made or supported by monome**, built on
 [Verdandi](https://github.com/ha1dcre/verdandi), the macOS port.
 
-- [Getting scripts](GETTING-SCRIPTS.md)
+- [Getting scripts](GETTING-SCRIPTS.md): find them at [splines.cc](https://splines.cc/) or in the
+  [lines library](https://llllllll.co/tags/c/library/18/norns/15)
 - [A script does not work: what we need](GETTING-SCRIPTS.md#a-script-does-not-work-what-we-need)
 - [Report a problem](../../issues/new/choose) (please ask here, not at monome)
 - [What was changed for Windows](windows/CHANGES.md)
