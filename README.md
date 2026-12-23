@@ -1,7 +1,26 @@
 # Noodles
 
 **norns on Windows.** Noodles runs [norns](https://monome.org/docs/norns/), the sound computer by
-monome, on a Windows PC: as a program, as a VST3 plugin and as a VCV Rack 2 module.
+monome, on a Windows PC: as a program, which you can also play from your DAW or from VCV Rack 2.
+
+## One norns, three ways to reach it
+
+**The Noodles program is the norns.** It runs the scripts and makes the sound. The VST3 plugin and
+the VCV Rack module are **not norns by themselves**: they are **bridges** to the program. They carry
+audio, notes, clock and knobs back and forth, and show the norns window inside your DAW or Rack.
+
+| | Standalone | VST3 plugin | VCV Rack module |
+|---|---|---|---|
+| Runs the scripts | yes | no, the program does | no, the program does |
+| Needs Noodles installed | it is Noodles | yes, and starts it for you | yes, and starts it for you |
+| Sound goes | to your soundcard | to the DAW track | to the module's jacks |
+
+What this means in practice:
+
+- **One at a time.** There is one norns, so only one plugin or module can use it. A second copy in
+  the same project does not give you a second norns.
+- **Same sample rate** in your DAW and in Noodles.
+- **It runs live.** A safety buffer in the plugin covers hiccups; raise it if the sound crackles.
 
 An unofficial port, **not made or supported by monome**, built on
 [Verdandi](https://github.com/ha1dcre/verdandi), the macOS port.
@@ -25,13 +44,16 @@ No hardware needed: both are on screen. Real ones work too.
 
 ## In your DAW
 
-A VST3 instrument and effect, tested with Reaper and Ableton.
+**Noodles** (instrument) and **Noodles FX** (effect), tested with Reaper and Ableton. Add one to a
+track and it starts the program. The effect sends the track's audio into norns, and the 16 knobs
+can be automated like any plugin's.
 
 <p align="center"><img src="windows/guide/plugin.png" width="700" alt="The Noodles plugin"></p>
 
 ## In VCV Rack 2
 
-Audio, notes, clock and modulation on jacks.
+The module starts the program too. Patch audio, clock, reset, notes and four modulation inputs
+into norns, and take its audio and notes back out on jacks.
 
 <p align="center"><img src="windows/guide/module.png" width="600" alt="The Noodles module"></p>
 
