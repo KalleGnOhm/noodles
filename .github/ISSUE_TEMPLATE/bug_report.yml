@@ -1,0 +1,43 @@
+name: Something is not working
+description: A problem with Noodles, the plugin or the Rack module
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Noodles version
+      description: In the top right corner of the window.
+      placeholder: ver.1.0.0
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it happen?
+      options: [The Noodles program, The VST3 plugin in a DAW, The VCV Rack module, Installing]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what you got.
+    validations:
+      required: true
+  - type: input
+    id: script
+    attributes:
+      label: Which script?
+  - type: input
+    id: setup
+    attributes:
+      label: Your setup
+      placeholder: Windows 11, soundcard, buffer size, DAW and version
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: >-
+        norns.log and sclang.log from the norns-home folder inside the Noodles folder: drag them
+        in here. Reports are public once the project is, and logs can show your Windows user name
+        and folder names, so look through them first.

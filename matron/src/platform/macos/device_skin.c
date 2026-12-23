@@ -460,7 +460,17 @@ static void flat_static(cairo_t *cr, const skin_geom_t *g) {
         flat_label(cr, enc_at(i), enc_reach(), names[i][1]);
     }
     if (skin_out_knob()) flat_label(cr, out_at(), enc_reach(), "VOLUME");
-    if (CAPS) flat_name(cr);
+    if (CAPS) {
+        flat_name(cr);
+        // the version, over the right end of the top row
+        cairo_select_font_face(cr, "Helvetica Neue", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
+        cairo_set_font_size(cr, 12);
+        cairo_text_extents_t te;
+        cairo_text_extents(cr, "ver." NOODLES_VERSION, &te);
+        cairo_move_to(cr, out_edge - te.x_advance, button_y - 24);
+        flat_rgb(cr, FLAT_DIM, 1);
+        cairo_show_text(cr, "ver." NOODLES_VERSION);
+    }
 }
 
 #define FLAT_DOT_STEP (2 * M_PI / 64)

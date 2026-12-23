@@ -21,6 +21,7 @@
 #include "jack_client.h"
 #include "grid_mirror.h"
 #include "hw_norns.h"
+#include "install_win.h"
 #include "remote_win.h"
 #include "../../../../windows/vst3/drop_sample.h"
 #include "../../../../windows/vst3/knob_menu.h"
@@ -1004,6 +1005,7 @@ static void button_press(int c) {
         if (script == 1) run_lua("_norns.send_loaded_script()");
         if (script == 2) get_script();
         if (script == 3) hw_switch(hw_state() == HW_OFF);
+        if (script == 4) install_script();
         if (!controller.empty()) {
             // a long bracket, so that no name needs escaping
             run_lua(("_norns.midi_controller([==[" + controller + "]==])").c_str());

@@ -300,6 +300,7 @@ struct Labels : TransparentWidget {
         text(76.2f, 4.6f, 16, nvgRGB(0xff, 0xff, 0xff), "Noodles");
         text(13.f, 4.6f, 10, soft, "LINK");
         text(139.4f, 4.6f, 10, soft, "BUSY");
+        text(124.f, 4.6f, 9, soft, "ver." NOODLES_VERSION);
         const char *in[] = {"IN L", "IN R", "CLOCK", "RESET", "V/OCT", "GATE", "VEL", "MOD 1", "MOD 2", "MOD 3", "MOD 4"};
         const char *out[] = {"V/OCT", "GATE", "VEL", "OUT L", "OUT R"};
         for (int c = 0; c < 11; c++) text(inColumn(c), ROW1 - 7, 10, soft, in[c]);

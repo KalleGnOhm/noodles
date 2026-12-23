@@ -8,11 +8,13 @@ top="$(dirname "$repo")"
 
 NOZIP=1 "$repo/windows/make-package.sh"
 
-args=("-DPKG=$(cygpath -w "$top/package/Noodles")" "-DVCV=$(cygpath -w "$repo/vcv/dist/Noodles")"
-    "-DOUT=$(cygpath -w "$top/Noodles-Setup.exe")")
+# the number the window shows in its corner
+version="$(sed -n 's/^#define NOODLES_VERSION "\(.*\)"/\1/p' "$repo/matron/src/platform/macos/device_skin.h")"
+args=("-DVERSION=$version" "-DPKG=$(cygpath -w "$top/package/Noodles")" "-DVCV=$(cygpath -w "$repo/vcv/dist/Noodles")"
+    "-DOUT=$(cygpath -w "$top/Noodles-Setup-$version.exe")")
 if [ -n "${SCRIPTS:-}" ]; then args+=("-DSCRIPTS=$(cygpath -w "$SCRIPTS")"); fi
 
 echo "== installer"
 cd "$repo/windows"
 makensis -V2 "${args[@]}" installer.nsi
-du -sh "$top/Noodles-Setup.exe"
+du -sh "$top/Noodles-Setup-$version.exe"

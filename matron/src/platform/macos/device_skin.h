@@ -104,6 +104,9 @@ int skin_nearest_enc(const skin_geom_t *g, double x, double y);
 
 // the OUT fader's value (0-1) for the pointer at device pixel height y
 extern double skin_fader_value(const skin_geom_t *g, double y);
+// shown in the top right corner of the Windows window, plugin and module
+#define NOODLES_VERSION "1.0.0"
+
 // OUT is drawn as a knob, turned by dragging it like an encoder
 extern int skin_out_knob(void);
 

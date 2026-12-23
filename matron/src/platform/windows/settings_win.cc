@@ -165,6 +165,7 @@ bool settings_menu(HWND owner, std::string *controller, int *script) {
     AppendMenuW(menu, MF_STRING, 500, L"Send this script to norns...");
     AppendMenuW(menu, MF_STRING, 501, L"Get a script from norns...");
     AppendMenuW(menu, MF_STRING | (hw_state() != HW_OFF ? MF_CHECKED : 0), 502, L"Control the hardware norns");
+    AppendMenuW(menu, MF_STRING, 503, L"Install a script from a link...");
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
     AppendMenuW(menu, MF_POPUP, (UINT_PTR)midi, L"MIDI controller");
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
@@ -178,7 +179,7 @@ bool settings_menu(HWND owner, std::string *controller, int *script) {
     int picked = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY, at.x, at.y, 0, owner, NULL);
     DestroyMenu(menu);
 
-    if (picked >= 500 && picked <= 502) {
+    if (picked >= 500 && picked <= 503) {
         *script = picked - 499;
         return false;
     }

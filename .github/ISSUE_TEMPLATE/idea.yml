@@ -1,0 +1,10 @@
+name: An idea
+description: Something you would like Noodles to do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+    validations:
+      required: true

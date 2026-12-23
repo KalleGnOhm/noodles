@@ -4,7 +4,7 @@ Unicode true
 !include "MUI2.nsh"
 !include "Sections.nsh"
 
-Name "Noodles"
+Name "Noodles ${VERSION}"
 OutFile "${OUT}"
 ; not Program Files: norns writes its scripts, data and logs beside itself
 InstallDir "C:\Noodles"
@@ -46,6 +46,7 @@ Section "Noodles (needed)" SecMain
   WriteRegStr HKCU "Software\Noodles" "Launcher" "$INSTDIR\Noodles.exe"
   WriteRegStr HKCU "Software\Noodles" "Folder" "$INSTDIR"
   WriteRegStr HKLM "${UNINSTALL}" "DisplayName" "Noodles"
+  WriteRegStr HKLM "${UNINSTALL}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKLM "${UNINSTALL}" "DisplayIcon" "$INSTDIR\Noodles.exe"
   WriteRegStr HKLM "${UNINSTALL}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 SectionEnd
