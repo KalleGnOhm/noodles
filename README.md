@@ -41,6 +41,20 @@ Made and tested on **Windows 11**. The **SYS** input, which records what your ot
 needs Windows 11; on Windows 10 it may stay silent. Everything else is meant to work on 64-bit
 Windows 10 too, but has had less testing there.
 
+## As a controller for your hardware norns
+
+Press **HARD** and Noodles becomes the screen, keys and knobs of a real norns over Wi-Fi. The sound
+stays on the norns, and nothing is installed on it.
+
+- K1-K3, E1-E3, the computer keys and the 16 knobs work the script on the norns.
+- The on-screen **grid** and **arc** can play it, so you do not need real ones.
+- **KEYS**, your MIDI controller and your DAW's notes play it.
+- It works from the program, the VST3 plugin and the VCV Rack module.
+- **SETUP** sends a script to the norns, or fetches one from it.
+
+> **Tested only with the [Norns Shield Pro](https://freepoet.co.uk/norns-shield-pro) built by freepoet.** Other norns should work,
+> but have not been tried. This project is not connected to freepoet.
+
 ## The program
 
 The norns screen, keys and knobs, a volume knob and 16 knobs for your script's settings.
