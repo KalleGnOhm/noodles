@@ -31,7 +31,6 @@ struct NornsPanel : rack::widget::OpaqueWidget {
     NornsView view = {};
     uint32_t frame = 0;
     bool running = false;
-    double nextLook = 0;
     int image = -1;
     uint32_t imageFrame = 0;
 
@@ -100,9 +99,8 @@ struct NornsPanel : rack::widget::OpaqueWidget {
     }
 
     void step() override {
-        double now = rack::system::getTime();
-        if (inRack && now >= nextLook) {
-            nextLook = now + 1.0 / 30;
+        // every frame: looking less often makes a turned knob lag behind the mouse
+        if (inRack) {
             running = view_read(view, &frame);
             if (!running) {
                 view.state = {};
