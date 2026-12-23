@@ -19,6 +19,7 @@ bool view_running();
 std::string view_drop(const std::string &path);
 // start Noodles, unless it runs or is on its way
 void view_launch();
+bool view_starting(); // the program is on its way
 // false: Noodles is not running. fills v when there is something newer than *frame
 bool view_read(NornsView &v, uint32_t *frame);
 void view_send(int kind, int n, int value);

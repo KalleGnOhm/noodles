@@ -46,14 +46,22 @@ class RemoteView : public knob_strip {
 
     static bool running() { return held(SN_RUNNING_NAME); }
 
+    // when this plugin last started the program
+    static DWORD &asked() {
+        static DWORD at = 0;
+        return at;
+    }
+
+    // on its way: the starter runs, or was just asked to
+    static bool starting() { return held(SN_LAUNCHER_NAME) || (asked() && GetTickCount() - asked() < 15000); }
+
     // start "Noodles.exe" unless it or norns runs already
     static void launch() {
-        static DWORD last = 0;
-        if (running() || held(SN_LAUNCHER_NAME) || (last && GetTickCount() - last < 15000)) return;
+        if (running() || starting()) return;
         char path[MAX_PATH];
         DWORD size = sizeof(path);
         if (RegGetValueA(HKEY_CURRENT_USER, SN_REG_KEY, SN_REG_VALUE, RRF_RT_REG_SZ, NULL, path, &size) != 0) return;
-        last = GetTickCount();
+        asked() = GetTickCount();
         ShellExecuteA(NULL, "open", path, NULL, NULL, SW_SHOWMINNOACTIVE);
     }
 
@@ -104,7 +112,7 @@ class RemoteView : public knob_strip {
         if (noted_ && GetTickCount() - noteAt_ >= 4000) return true; // the note goes
         uint32_t frame = 0;
         with_screen([&](const sn_screen_t *s) { frame = s->frame; });
-        return frame != drawn_ || running() != wasRunning_;
+        return frame != drawn_ || running() != wasRunning_ || starting() != wasStarting_;
     }
 
     // the whole picture, cr in pixels; knobs: 16 values 0-1
@@ -113,6 +121,8 @@ class RemoteView : public knob_strip {
         memset(&st, 0, sizeof(st));
         int style = SKIN_STYLE_FLAT;
         wasRunning_ = running();
+        const bool wasStarting = wasStarting_;
+        wasStarting_ = starting();
         bool screen = false;
         if (wasRunning_) {
             with_screen([&](const sn_screen_t *s) {
@@ -146,7 +156,8 @@ class RemoteView : public knob_strip {
         skin_state_t still = st; // st but for the encoders
         memcpy(still.enc_ticks, st_.enc_ticks, sizeof(still.enc_ticks));
         if (skin_out_knob()) still.out_level = st_.out_level; // a knob too
-        bool whole = !baseDrawn_ || memcmp(&still, &st_, sizeof(st)) || style != style_ || screen != screen_ || open != open_;
+        bool whole = !baseDrawn_ || memcmp(&still, &st_, sizeof(st)) || style != style_ || screen != screen_ || open != open_ ||
+                     wasStarting_ != wasStarting;
         if (whole || memcmp(&st, &st_, sizeof(st))) {
             cairo_t *b = cairo_create(base_);
             if (!whole) { // only knobs turned: draw inside theirs
@@ -163,7 +174,11 @@ class RemoteView : public knob_strip {
             skin_draw_static(b, &geom_);
             skin_draw_controls(b, &geom_, &st);
             cairo_scale(b, scale_, scale_);
-            if (!screen) text(b, 302, 482, 16, "Noodles is not running - click here to start it", FLAT_SOFT);
+            if (!screen) {
+                const bool coming = wasRunning_ || wasStarting_;
+                text(b, 302, 482, 16, coming ? "Starting Noodles, please wait..." : "Noodles is not running - click here to start it",
+                     FLAT_SOFT);
+            }
             arrow(b, open);
             cairo_destroy(b);
             st_ = st, style_ = style, screen_ = screen, open_ = open, baseDrawn_ = true;
@@ -358,6 +373,7 @@ class RemoteView : public knob_strip {
     skin_geom_t geom_ = {};
     float scale_ = 1, last_ = 0;
     uint32_t drawn_ = 0;
+    bool wasStarting_ = false;
     bool wasRunning_ = false, fader_ = false;
     double turn_ = 0, turnLast_ = 0; // the OUT knob as it is dragged
     int key_ = 0, drag_ = 0, keys_ = 0; // keys_: bit n, K n held by the keyboard

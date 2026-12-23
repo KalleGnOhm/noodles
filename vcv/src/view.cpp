@@ -18,13 +18,16 @@ static bool held(const char *name) {
 
 bool view_running() { return held(SN_RUNNING_NAME); }
 
+static DWORD asked = 0; // when a module last started the program
+
+bool view_starting() { return held(SN_LAUNCHER_NAME) || (asked && GetTickCount() - asked < 15000); }
+
 void view_launch() {
-    static DWORD last = 0;
-    if (view_running() || held(SN_LAUNCHER_NAME) || (last && GetTickCount() - last < 15000)) return;
+    if (view_running() || view_starting()) return;
     char path[MAX_PATH];
     DWORD size = sizeof(path);
     if (RegGetValueA(HKEY_CURRENT_USER, SN_REG_KEY, SN_REG_VALUE, RRF_RT_REG_SZ, NULL, path, &size) != 0) return;
-    last = GetTickCount();
+    asked = GetTickCount();
     ShellExecuteA(NULL, "open", path, NULL, NULL, SW_SHOWMINNOACTIVE);
 }
 

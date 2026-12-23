@@ -379,9 +379,11 @@ struct NornsPanel : rack::widget::OpaqueWidget {
                 nvgFillPaint(args.vg, nvgImagePattern(args.vg, at.x, at.y, size.x, size.y, 0, image, 1));
                 nvgFill(args.vg);
             } else if (inRack) {
+                const bool coming = view_running() || view_starting();
                 words(args.vg, p.plus(d.div(2)).plus(Vec(0, -7)), 12, nvgRGB(0x9a, 0x9d, 0xa3),
-                      "Noodles is not running");
-                words(args.vg, p.plus(d.div(2)).plus(Vec(0, 8)), 12, nvgRGB(0x9a, 0x9d, 0xa3), "click here to start it");
+                      coming ? "Starting Noodles" : "Noodles is not running");
+                words(args.vg, p.plus(d.div(2)).plus(Vec(0, 8)), 12, nvgRGB(0x9a, 0x9d, 0xa3),
+                      coming ? "please wait..." : "click here to start it");
             }
         }
         if (layer == 1 && rack::system::getTime() < noteUntil) {
