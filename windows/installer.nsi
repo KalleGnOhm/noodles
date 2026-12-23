@@ -1,5 +1,6 @@
 ; Noodles-Setup.exe, made from the folder make-package.sh leaves (make-installer.sh runs both).
-; PKG = that folder, SCRIPTS = a dust\code folder to offer as an extra, OUT = the file to write
+; PKG = that folder, SC3 = sc3-plugins, OUT = the file to write. SCRIPTS = a dust\code folder to
+; offer as an extra: the friends' installer only, never the public one
 Unicode true
 !include "MUI2.nsh"
 !include "Sections.nsh"
@@ -51,6 +52,12 @@ Section "Noodles (needed)" SecMain
   WriteRegStr HKLM "${UNINSTALL}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 SectionEnd
 
+; the extra sound plugins every norns has
+Section "sc3-plugins (many scripts need them)" SecSc3
+  SetOutPath "$INSTDIR\norns-home\dust\plugins\sc3-plugins"
+  File /r /x .git "${SC3}\*.*"
+SectionEnd
+
 Section "DAW plugin (VST3)" SecVst
   SetOutPath "$COMMONFILES64\VST3\Noodles.vst3"
   File /r "${PKG}\vst3\Noodles.vst3\*.*"
@@ -62,7 +69,7 @@ Section "VCV Rack 2 module" SecVcv
 SectionEnd
 
 !ifdef SCRIPTS
-Section /o "All the norns scripts" SecScripts
+Section /o "Norns scripts and their sound plugins" SecScripts
   SetOutPath "$INSTDIR\norns-home\dust\code"
   SetOverwrite off ; a script already there may have been edited
   File /r /x .git /x 0Noodles "${SCRIPTS}\*.*" ; 0Noodles: our own test scripts, not for sharing
@@ -75,6 +82,7 @@ SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecMain} "The program, its sound engine and the guide."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecSc3} "SuperCollider's extra sound plugins (GPL), as on a norns."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecVst} "Noodles and Noodles FX for your DAW."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecVcv} "The Noodles module for VCV Rack 2."
   !ifdef SCRIPTS

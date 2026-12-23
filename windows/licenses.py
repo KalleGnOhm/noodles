@@ -88,6 +88,11 @@ class Msys:
         out = run(self.pacman, '-Qi', package, env=dict(os.environ, LC_ALL='C'))
         return {k.strip(): v.strip() for k, _, v in (l.partition(' : ') for l in out.stdout.splitlines()) if v}
 
+    def documents(self, package):
+        files = run(self.pacman, '-Qlq', package).stdout.splitlines()
+        return [os.path.join(self.root, *f.strip('/').split('/'))
+                for f in files if '/share/doc/' in f and os.path.basename(f).upper().startswith('COPYING')]
+
     def texts(self, package):
         files = run(self.pacman, '-Qlq', package).stdout.splitlines()
         return [os.path.join(self.root, *f.strip('/').split('/'))
@@ -129,11 +134,16 @@ def collect(package, repo, sc, root):
         if msys.info(full):
             packages.add(full)
 
+    # some MSYS2 packages carry no license text of their own: take the one among their documents,
+    # or one kept by hand in deps-win/notices/<package>
     rows, bare = [], []
     for name in sorted(packages):
         info = msys.info(name)
         short = name.replace('mingw-w64-ucrt-x86_64-', '')
-        texts = msys.texts(name)
+        texts = msys.texts(name) or msys.documents(name)
+        kept = os.path.join(top, 'deps-win', 'notices', short)
+        if os.path.isdir(kept):
+            texts = texts + [os.path.join(kept, f) for f in os.listdir(kept)]
         for path in texts:
             to = os.path.join(out, short, os.path.basename(path))
             os.makedirs(os.path.dirname(to), exist_ok=True)
@@ -148,8 +158,13 @@ def collect(package, repo, sc, root):
     harvested = os.path.join(deps, 'licenses')
     if not os.path.isfile(os.path.join(harvested, 'maiden-go', 'MODULES.txt')):
         raise SystemExit('licenses: run "licenses.py harvest" first (%s is missing)' % harvested)
+    skin = os.path.join(repo, 'matron', 'src', 'platform', 'macos', 'device_skin.h')
+    with open(skin, encoding='utf-8') as f:
+        version = re.search(r'NOODLES_VERSION "([^"]*)"', f.read()).group(1)
     own = [
-        ('Noodles (norns, Verdandi)', '0.1.11', 'GPL-3.0', 'in noodles\\ (https://github.com/ha1dcre/verdandi)', [repo]),
+        ('Noodles (norns, Verdandi)', version, 'GPL-3.0', 'in noodles\\ (https://github.com/KalleGnOhm/noodles)', [repo]),
+        ('sc3-plugins', '3.14.1', 'GPL-2.0-or-later, parts GPL-3.0', 'https://github.com/supercollider/sc3-plugins',
+         []),
         ('SuperCollider', '3.14.1', 'GPL-3.0; Qt 6 with it: LGPL-3.0 (https://download.qt.io/)',
          'https://github.com/supercollider/supercollider, changes in sources\\', [sc]),
         ('JACK2', '1.9.22', 'GPL-2.0-or-later, library LGPL-2.1-or-later', 'https://github.com/jackaudio/jack2', []),
@@ -187,8 +202,12 @@ def collect(package, repo, sc, root):
         for r in rows:
             f.write('%s %s\n    license: %s\n    source:  %s\n' % r)
     shutil.copyfile(os.path.join(repo, 'LICENSE.txt'), os.path.join(package, 'LICENSE.txt'))
-    print('licenses: %d parts listed; MSYS2 packages without a text of their own: %s'
-          % (len(rows), ', '.join(bare) or 'none'))
+    # a standard text is enough for these; a BSD license needs the authors' own notice
+    needed = [name for name in bare if name in ('libpcre', 'libvorbis')]
+    print('licenses: %d parts listed; under a standard text: %s'
+          % (len(rows), ', '.join(n for n in bare if n not in needed) or 'none'))
+    if needed:
+        print('licenses: MISSING the authors\' notice, put it in deps-win/notices/<name>: ' + ', '.join(needed))
 
 
 if __name__ == '__main__':
