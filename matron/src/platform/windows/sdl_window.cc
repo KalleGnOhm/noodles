@@ -106,14 +106,42 @@ static void draw_strip(cairo_t *cr, int w, int h) {
     cairo_restore(cr);
 }
 
+// what the plugin's and the module's windows draw from. apart from drawing our own window, which
+// is too slow to set the pace of a knob turning in theirs
+static void share_state(void) {
+    skin_state_t shared = skin;
+    shared.toast = NULL;
+    remote_state(&shared, sizeof(shared), skin_style());
+}
+
+// what is on the canvas, to draw no more than has changed: all of it takes tens of ms, a knob a few
+static struct {
+    bool drawn, open;
+    int style;
+    skin_state_t st;
+    double knobs[16];
+    std::string names[16];
+} shown;
+
+// true if all that differs from the canvas is how far E1-E3 and VOLUME are turned (black look)
+static bool only_turned(void) {
+    if (!shown.drawn || !skin_out_knob() || skin.toast || shown.style != skin_style() || shown.open != knobs_open) {
+        return false;
+    }
+    for (int k = 0; k < 16; k++) {
+        if (shown.knobs[k] != knobs[k] || shown.names[k] != knob_names[k]) return false;
+    }
+    skin_state_t still;
+    memcpy(&still, &skin, sizeof(still));
+    memcpy(still.enc_ticks, shown.st.enc_ticks, sizeof(still.enc_ticks));
+    still.out_level = shown.st.out_level;
+    return !memcmp(&still, &shown.st, sizeof(still)) && memcmp(&skin, &shown.st, sizeof(skin));
+}
+
 static void redraw(bool oled_only = false) {
     if (!the_window) return;
     if (!oled_only) stale = false, drawn_at = SDL_GetTicks();
-    if (!oled_only) { // the plugin's window shows the same
-        skin_state_t shared = skin;
-        shared.toast = NULL;
-        remote_state(&shared, sizeof(shared), skin_style());
-    }
+    if (!oled_only) share_state(); // the plugin's window shows the same
     SDL_Surface *dst = SDL_GetWindowSurface(the_window);
     if (!dst) return;
     double ox;
@@ -129,9 +157,25 @@ static void redraw(bool oled_only = false) {
                                                         SDL_PIXELFORMAT_RGB888);
         skin_geom(dst->w, top, &geom);
         oled_only = false;
+        shown.drawn = false;
     }
     cairo_t *cr = cairo_create(canvas);
-    if (!oled_only) {
+    const bool turned = !oled_only && only_turned();
+    if (turned) {
+        cairo_save(cr);
+        for (int i = 0; i < 4; i++) {
+            if (i < 3 ? skin.enc_ticks[i] == shown.st.enc_ticks[i] : skin.out_level == shown.st.out_level) continue;
+            double x, y, r;
+            skin_enc_circle(&geom, i, &x, &y, &r);
+            cairo_rectangle(cr, floor(x - r), floor(y - r), ceil(2 * r), ceil(2 * r));
+        }
+        cairo_clip(cr);
+        flat_rgb(cr, FLAT_BG, 1);
+        cairo_paint(cr);
+        skin_draw_static(cr, &geom);
+        skin_draw_controls(cr, &geom, &skin);
+        cairo_restore(cr);
+    } else if (!oled_only) {
         skin_draw_static(cr, &geom);
         skin_draw_controls(cr, &geom, &skin);
         cairo_save(cr);
@@ -140,6 +184,11 @@ static void redraw(bool oled_only = false) {
         knob_strip::arrow(cr, knobs_open);
         cairo_restore(cr);
         if (knobs_open) draw_strip(cr, dst->w, dst->h);
+    }
+    if (!oled_only) {
+        shown.drawn = true, shown.open = knobs_open, shown.style = skin_style();
+        memcpy(&shown.st, &skin, sizeof(skin));
+        for (int k = 0; k < 16; k++) shown.knobs[k] = knobs[k], shown.names[k] = knob_names[k];
     }
     pthread_mutex_lock(&lock);
     frame_pending = false;
@@ -780,7 +829,7 @@ static void fader_set(double value, bool draw = true) {
     skin.out_level = value;
     skin.out_muted = 0;
     if (draw) redraw();
-    else stale = true; // next_event draws when it has caught up
+    else stale = true, share_state(); // next_event draws when it has caught up
     char line[64];
     // thousandths, so that no locale puts a comma in the number
     snprintf(line, sizeof(line), "_norns.output_fader(%d / 1000)", (int)(skin.out_level * 1000 + 0.5));
@@ -1197,6 +1246,7 @@ static void handle_show(int kind, int n, int value) {
         else post_enc_here(n + 10, value);
         skin.enc_ticks[n - 1] += value;
         stale = true;
+        share_state();
         return;
     }
     if (kind == SDL_BRIDGE_SHOW_PAGE) {
@@ -1217,6 +1267,7 @@ static void handle_show(int kind, int n, int value) {
         return;
     }
     stale = true;
+    share_state();
 }
 
 static int next_event(SDL_Event *ev) {
