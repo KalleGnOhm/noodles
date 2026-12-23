@@ -267,6 +267,12 @@ script on your hardware norns, which has to listen on MIDI device 1.</p>
 <p>Scripts with a tempo follow <b>PARAMETERS &gt; CLOCK &gt; source</b>: <b>internal</b> (norns' own tempo),
 <b>midi</b> (from your controller) or <b>host</b> (your DAW).</p>
 
+<h3>Sending MIDI out of the program</h3>
+<p>A script can play a hardware synth: connect it and point the script at its MIDI port. To play another program on your
+PC, make a virtual MIDI cable with a tool such as <a href="https://www.tobias-erichsen.de/software/loopmidi.html">loopMIDI</a>
+(a separate free program), point the script at that port and let the other program listen to it. In your DAW or VCV Rack
+you need no cable: see below.</p>
+
 <h2 id="daw">In your DAW (tested with Reaper and Ableton)</h2>
 <p>Rescan plugins if Noodles is not listed, then add one to a track. Loading it starts Noodles.</p>
 <table>
