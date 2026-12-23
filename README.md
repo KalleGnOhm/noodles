@@ -35,6 +35,12 @@ An unofficial port, **not made or supported by monome**, built on
 - [Report a problem](../../issues/new/choose) (please ask here, not at monome)
 - [What was changed for Windows](windows/CHANGES.md)
 
+## Windows 11 and Windows 10
+
+Made and tested on **Windows 11**. The **SYS** input, which records what your other programs play,
+needs Windows 11; on Windows 10 it may stay silent. Everything else is meant to work on 64-bit
+Windows 10 too, but has had less testing there.
+
 ## The program
 
 The norns screen, keys and knobs, a volume knob and 16 knobs for your script's settings.

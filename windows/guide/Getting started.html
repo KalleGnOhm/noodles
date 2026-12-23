@@ -82,6 +82,16 @@ recordings and settings stay. The version you have is written in the top corner 
 <p><b>Removing:</b> uninstall Noodles from Windows' list of apps. The <code>norns-home</code> folder, with your scripts and
 recordings, is left behind; delete it yourself if you do not want it.</p>
 
+<h3>Windows 11 or Windows 10</h3>
+<p>Noodles is made and tested on <b>Windows 11</b>. One feature depends on it:</p>
+<table>
+  <tr><th></th><th>Windows 11</th><th>Windows 10</th></tr>
+  <tr><td><b>SYS</b> input (record what your other programs play)</td><td>Yes</td><td>Not supported by Microsoft: it may stay silent</td></tr>
+  <tr><td>Everything else: scripts, MIC, the plugin, VCV Rack, grid, arc, HARD</td><td>Yes</td><td>Meant to work, less tested</td></tr>
+</table>
+<p>On Windows 10, to record other programs, use your soundcard's own loopback (or a virtual audio cable) and pick it
+as the <b>MIC</b> input.</p>
+
 <h2 id="soundcard">First start: your soundcard</h2>
 <p>The very first time, a black text window opens and asks three questions. Type the number of your choice and press
 <b>Enter</b> after each one. Your list shows your own soundcards.</p>
@@ -368,6 +378,7 @@ Noodles gives the running script a stand-in that lights your on-screen one and p
   <li>A real <b>crow</b>, serial devices and gamepads. The on-screen crow works for scripts, without real voltages.</li>
   <li>Programs a script downloads that are built for the norns' own processor.</li>
   <li><b>SYS</b> cannot pick up programs that play through ASIO.</li>
+  <li><b>SYS</b> needs Windows 11.</li>
   <li>This is a young, unofficial port: some scripts will behave differently than on a norns.</li>
 </ul>
 
