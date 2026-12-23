@@ -68,6 +68,15 @@ Section "VCV Rack 2 module" SecVcv
   File /r "${VCV}\*.*"
 SectionEnd
 
+Section "Electra One grid (mod and preset)" SecElectra
+  SetOutPath "$INSTDIR\norns-home\dust\code\electragrid"
+  File /r "${PKG}\noodles\windows\electra\electragrid\*.*"
+  SetOutPath "$INSTDIR\electra"
+  File "${PKG}\noodles\windows\electra\noodles-grid.epr"
+  File "${PKG}\noodles\windows\electra\noodles-grid.lua"
+  File "${PKG}\noodles\windows\electra\README.md"
+SectionEnd
+
 !ifdef SCRIPTS
 Section /o "Norns scripts and their sound plugins" SecScripts
   SetOutPath "$INSTDIR\norns-home\dust\code"
@@ -85,6 +94,7 @@ SectionEnd
   !insertmacro MUI_DESCRIPTION_TEXT ${SecSc3} "SuperCollider's extra sound plugins (GPL), as on a norns."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecVst} "Noodles and Noodles FX for your DAW."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecVcv} "The Noodles module for VCV Rack 2."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecElectra} "An Electra One as a 16 x 8 grid. Turn the mod on in SYSTEM > MODS."
   !ifdef SCRIPTS
   !insertmacro MUI_DESCRIPTION_TEXT ${SecScripts} "Community scripts by their own authors. Without this, get them in maiden."
   !endif
@@ -98,6 +108,7 @@ Section "Uninstall"
   RMDir /r "$INSTDIR\sources"
   RMDir /r "$INSTDIR\Licenses"
   RMDir /r "$INSTDIR\guide"
+  RMDir /r "$INSTDIR\electra"
   Delete "$INSTDIR\Noodles.exe"
   Delete "$INSTDIR\noodles-device.txt"
   Delete "$INSTDIR\README - Start here.md"

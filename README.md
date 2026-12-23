@@ -71,6 +71,17 @@ No hardware needed: both are on screen. Real ones work too.
 <p align="center"><img src="windows/guide/grid.png" width="600" alt="The on-screen grid"></p>
 <p align="center"><img src="windows/guide/arc.png" width="600" alt="The on-screen arc"></p>
 
+## Mods
+
+Norns mods work: get them in maiden, turn them on in SYSTEM > MODS, and restart Noodles.
+
+<p align="center"><img src="windows/guide/mods.png" width="700" alt="The MODS page in Noodles"></p>
+
+## An Electra One as a grid
+
+An Electra One mk2 can be a 16 x 8 grid, lights and pads. The installer has the mod and the
+preset: see [how to set it up](windows/electra/README.md).
+
 ## In your DAW
 
 **Noodles** (instrument) and **Noodles FX** (effect), tested with Reaper and Ableton. Add one to a

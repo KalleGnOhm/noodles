@@ -83,3 +83,9 @@ These are third-party downloads that live beside the repository:
 - VST3 plugin: MIDI output, so a script that sends to the "virtual" device can play the DAW's synths.
 - VCV module: BEND, PRESS and CC 1-4 jacks. FROM NORNS now sits under TO NORNS, jack for jack.
 - Manual: playing hardware synths and the DAW's synths from a script.
+
+## 0.1.2
+- Mods work: SYSTEM > MODS was always empty, because the search for them was not translated
+  from `/home/we`.
+- An Electra One mk2 can be a 16 x 8 grid: the `electragrid` mod and its preset (`windows/electra`),
+  offered by the installer.
