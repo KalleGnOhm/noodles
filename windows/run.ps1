@@ -62,6 +62,7 @@ postInlineWarnings: false
 
 $env:HOME = $h
 $env:NORNS_PLATFORM = 'windows'
+$env:NORNS_ROOT_PID = $PID # SYS records every program but the ones started from here
 $env:NORNS_MANUAL = "$repo\windows\guide\Getting started.html" # the MANUAL button
 $env:NORNS_SH = "$Msys\usr\bin\bash.exe"
 $env:NORNS_SCSYNTH = $Scsynth -replace '\\', '/'
@@ -69,6 +70,13 @@ $env:NORNS_SC_PLUGINS = "$SuperCollider\plugins" -replace '\\', '/'
 # add-on units (.scx) are loaded from dust\plugins; their classes are found with the rest of dust
 New-Item -ItemType Directory -Force "$NornsHome\dust\plugins" | Out-Null
 $env:NORNS_DUST_PLUGINS = "$h/dust/plugins"
+# some scripts look for their plugins only where a norns keeps them, and offer to fetch the Pi's:
+# an empty file of the same name there answers them (SuperCollider does not read that folder)
+$seen = "$NornsHome\.local\share\SuperCollider\Extensions\supercollider-plugins"
+New-Item -ItemType Directory -Force $seen | Out-Null
+foreach ($unit in Get-ChildItem "$NornsHome\dust\plugins" -Recurse -Filter *.scx) {
+    if (-not (Test-Path "$seen\$($unit.Name)")) { New-Item -ItemType File "$seen\$($unit.Name)" | Out-Null }
+}
 # the server's block has to divide the buffer
 $env:NORNS_SC_BLOCK = if ($Period % 64) { '32' } else { $null }
 $env:JACK_NO_START_SERVER = '1'

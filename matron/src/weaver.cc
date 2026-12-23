@@ -58,6 +58,7 @@
 #include "platform/macos/sdl_bridge.h"
 #elif defined(_WIN32)
 extern "C" void settings_controller_now(const char *name); // platform/windows/settings_win.cc
+#include "platform/windows/app_input.h"
 #include "platform/windows/hw_norns.h"
 #include "platform/windows/send_win.h"
 #include "platform/macos/sdl_bridge.h"
@@ -725,6 +726,16 @@ void w_init(void) {
     });
     lua_register_norns("window_arc_push", [](lua_State *l) -> int {
         sdl_bridge_show_control(111, (int)luaL_checkinteger(l, 1) - 1, (int)luaL_checkinteger(l, 2));
+        return 0;
+    });
+    // SYS, the input button: what the other programs play (only "system" here, no single apps)
+    lua_register_norns("app_input", [](lua_State *l) -> int {
+        app_input_set(lua_gettop(l) >= 1 && !lua_isnil(l, 1));
+        return 0;
+    });
+    // then their own sound is not heard a second time through the monitor
+    lua_register_norns("monitor_out", [](lua_State *l) -> int {
+        o_set_monitor_out(lua_toboolean(l, 1));
         return 0;
     });
     lua_register_norns("show_controller", [](lua_State *l) -> int {

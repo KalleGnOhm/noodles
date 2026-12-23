@@ -19,6 +19,10 @@ void hw_key(int n, int z);
 void hw_enc(int n, int delta);   // a knob turned
 void hw_nudge(int n, int delta); // a computer key: one menu step each
 void hw_ask(const char *line); // a line of lua to run there
+// MIX TAPE HOME PARAMS (1-4) on the hardware, and which of them it shows (0: its script)
+void hw_page(int n);
+int hw_page_read(void);
+void hw_page_listen(void (*changed)(void));
 // a note, CC, bend or the like, for the script there as MIDI port 1
 void hw_midi(int status, int d1, int d2);
 // one of the 16 knobs: only the newest line of each goes, some 60 times a second

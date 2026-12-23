@@ -268,7 +268,8 @@ function _menu.check_mic()
       _menu.set_input("mic", nil, nil, true)
       return
     end
-    if mode == "system" or (mode == "app" and bundle and bundle ~= "") then
+    -- not on Windows: the plugin and the module have no button to switch it off again
+    if (mode == "system" and not _norns.show_controller) or (mode == "app" and bundle and bundle ~= "") then
       -- said on the device
       _menu.set_input(mode, bundle ~= "" and bundle or nil, name ~= "" and name or nil)
       return

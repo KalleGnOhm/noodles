@@ -51,7 +51,7 @@ add_executable(Verdandi
   ${M}/hardware/screen/sdl.cc ${M}/hardware/input/sdl.cc
   ${MAC}/hardware_null.cc ${MAC}/device_skin.c ${MAC}/skin_theme.c ${MAC}/window_keys.c
   ${MAC}/vgrid_proto.c ${MAC}/vgrid_skin.c ${W}/vgrid_win.c
-  ${MAC}/varc_skin.c ${MAC}/vkeys_skin.c ${MAC}/vcrow_skin.c ${MAC}/vcrow_sim.c ${W}/vcrow_win.c ${W}/vpanes.cc ${W}/remote_win.c ${W}/settings_win.cc ${W}/send_win.cc ${W}/send_copy.cc ${W}/hw_norns.cc
+  ${MAC}/varc_skin.c ${MAC}/vkeys_skin.c ${MAC}/vcrow_skin.c ${MAC}/vcrow_sim.c ${W}/vcrow_win.c ${W}/vpanes.cc ${W}/remote_win.c ${W}/settings_win.cc ${W}/send_win.cc ${W}/send_copy.cc ${W}/hw_norns.cc ${W}/app_input.cc
   ${W}/main.cc ${W}/sdl_window.cc ${W}/sidecar_win.cc ${W}/stat_win.cc ${W}/devices_null.cc ${W}/glob.c ${W}/device_monitor_win.cc)
 # the Windows stand-in headers come first
 set_target_properties(Verdandi PROPERTIES OUTPUT_NAME Noodles)

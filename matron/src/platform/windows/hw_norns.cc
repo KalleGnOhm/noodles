@@ -37,7 +37,8 @@ const char MARK[] = "NOODLES:";
 const DWORD EVERY_MS = 30; // and straight after a knob or key
 // (the table makes the text quickly: gsub looks each pixel up without calling lua)
 const char ASK[] = "do local p=screen.peek(0,0,128,64) if p~=_noodles_p then _noodles_p=p local t={} "
-                   "for i=0,15 do t[string.char(i)]=string.char(48+i) end print('NOODLES:'..p:gsub('.',t)) end end\n";
+                   "for i=0,15 do t[string.char(i)]=string.char(48+i) end print('NOODLES:'..p:gsub('.',t)) end "
+                   "local q=_menu.mode and _menu.panel or 0 if q~=_noodles_q then _noodles_q=q print('NOODLEM:'..q) end end\n";
 
 // the lua that stands in for a grid and an arc, sent as one line (so: no comments in it)
 const char SIM[] = R"lua(
@@ -137,6 +138,8 @@ bool grid_down[128];
 uint8_t grid_lights[128], arc_lights[256];
 void (*grid_news)(void);
 void (*arc_news)(void);
+uint8_t shown_page; // under lock
+void (*page_news)(void);
 
 void tell(int now, bool failed) {
     if (listener) listener(now, failed);
@@ -266,7 +269,7 @@ void lights(std::string &got, const char *mark, size_t count, uint8_t *to, void 
 void *drain(void *arg) {
     Link *link = (Link *)arg;
     char buffer[2048];
-    std::string got, rest, keys, rings; // the same bytes, each searched for its own
+    std::string got, rest, keys, rings, menu; // the same bytes, each searched for its own
     DWORD n;
     WINHTTP_WEB_SOCKET_BUFFER_TYPE type;
     while (WinHttpWebSocketReceive(link->socket, buffer, sizeof(buffer), &n, &type) == NO_ERROR &&
@@ -277,6 +280,8 @@ void *drain(void *arg) {
         lists(rest);
         keys.append(buffer, n);
         rings.append(buffer, n);
+        menu.append(buffer, n);
+        lights(menu, "NOODLEM:", 1, &shown_page, page_news);
         lights(keys, "NOODLEG:", 128, grid_lights, grid_news);
         lights(rings, "NOODLEA:", 256, arc_lights, arc_news);
     }
@@ -301,7 +306,7 @@ void *run(void *arg) {
         pthread_t reader;
         const bool reading = pthread_create(&reader, NULL, drain, &link) == 0;
         pthread_mutex_lock(&lock);
-        queue.push_front("_noodles_p=nil\n"); // the first picture comes even if it is an old one
+        queue.push_front("_noodles_p=nil _noodles_q=nil\n"); // the first picture comes even if it is an old one
         ULONGLONG asked = 0, turned = 0;
         // what was queued before switching off (keys let go) still goes out
         while (turn == mine && !link.closed) {
@@ -394,6 +399,7 @@ void hw_switch(bool on) {
         for (bool &d : grid_down) d = false;
         memset(grid_lights, 0, sizeof(grid_lights));
         memset(arc_lights, 0, sizeof(arc_lights));
+        shown_page = 0;
         pthread_t thread;
         if (pthread_create(&thread, NULL, run, (void *)(uintptr_t)turn) == 0) pthread_detach(thread);
         else state = HW_OFF;
@@ -468,6 +474,30 @@ void hw_midi(int status, int d1, int d2) {
         pthread_cond_broadcast(&more);
     }
     pthread_mutex_unlock(&lock);
+}
+
+void hw_page(int n) {
+    pthread_mutex_lock(&lock);
+    // as the buttons here (lua/core/menu.lua _norns.window_button), with calls every norns has.
+    // too long for line()'s buffer
+    if (state == HW_ON && n >= 1 && n <= 4) {
+        queue.push_back("do local n,M=" + std::to_string(n) +
+                        ",_menu if M.mode and M.page==M.panels[n] and not M.locked then M.set_mode(false) "
+                        "else if not M.mode then M.set_mode(true) end M.panel=n M.set_page(M.panels[n]) end end\n");
+        pthread_cond_broadcast(&more);
+    }
+    pthread_mutex_unlock(&lock);
+}
+
+int hw_page_read(void) {
+    pthread_mutex_lock(&lock);
+    const int n = shown_page;
+    pthread_mutex_unlock(&lock);
+    return n;
+}
+
+void hw_page_listen(void (*changed)(void)) {
+    page_news = changed;
 }
 
 void hw_knob(int slot, const char *text) {

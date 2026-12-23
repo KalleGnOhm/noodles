@@ -106,7 +106,7 @@ Turn your speakers down before switching a microphone on.</p>
   <li><b>E2, E3</b>.</li>
   <li><b>K2, K3</b>.</li>
   <li><b>OUT</b> volume (double-click: 0 dB) and <b>MUTE</b>.</li>
-  <li>Live input (<b>OFF / MIC</b>; right-click it to choose which input), then <b>GRID, ARC, KEYS, CROW</b>: on-screen devices.</li>
+  <li>Live input (<b>OFF / MIC / SYS</b>; right-click it to choose which input), then <b>GRID, ARC, KEYS, CROW</b>: on-screen devices.</li>
   <li><b>MAIDEN</b> (edit and get scripts) and <b>MANUAL</b>, both in your browser.</li>
   <li><b>HARD</b>: work a real norns on your network. The blue light means it is on.</li>
   <li><b>SETUP</b>: MIDI controller, soundcard, sample rate, buffer, and sending scripts to a norns.</li>
@@ -124,6 +124,12 @@ Turn your speakers down before switching a microphone on.</p>
   <tr><td>E3</td><td>Drag up or down, or wheel</td><td><kbd>Z</kbd> <kbd>X</kbd></td></tr>
   <tr><td>Menus</td><td></td><td>Arrow keys, <kbd>Enter</kbd>, <kbd>Esc</kbd></td></tr>
 </table>
+
+<h3>Live input: MIC and SYS</h3>
+<p>The input button steps through <b>OFF</b>, <b>MIC</b> and <b>SYS</b>. <b>MIC</b> is your soundcard's input.
+<b>SYS</b> is what your other programs play (a video in the browser, a music player), straight into the running script.
+You keep hearing those programs directly. Programs that play through <b>ASIO</b>, such as a DAW on an ASIO driver,
+cannot be picked up. SYS is only in the Noodles window, and starts switched off each time.</p>
 
 <h2 id="knobs">The 16 knobs</h2>
 <p>Press the arrow to show them. Each knob can turn one of the loaded script's parameters.</p>
@@ -255,6 +261,8 @@ Loading it starts Noodles. Use the same sample rate in both.</p>
 <p class="note"><b>In Reaper you do not have to do anything:</b> the plugin ticks <b>Prevent anticipative FX</b> on its track by itself.
 Reaper otherwise works ahead, which norns cannot, and the sound glitches. Only if you still hear that: right-click the
 track, open <b>Track performance options</b> and check that it is ticked. A bigger buffer does not help.</p>
+<p class="note"><b>Using effects?</b> Heavy effects on the same track as Noodles can make it glitch when you stop and press play.
+Send the track's audio to another track and put the effects there.</p>
 <p>The computer keys work after you click the plugin. If Reaper keeps the keys, right-click the plugin in the FX list and
 pick <b>Send all keyboard input to plug-in</b>. For tempo sync set <b>PARAMETERS &gt; CLOCK &gt; source &gt; host</b>.</p>
 
@@ -292,6 +300,7 @@ The computer keys work while the mouse is over the module. The module has the <b
   <tr><td>No sound at all</td><td>Check <b>MUTE</b> and <b>OUT</b>, then the soundcard in <b>SETUP</b>.</td></tr>
   <tr><td>Crackles</td><td>Give your soundcard driver and <b>SETUP</b> the same buffer; try 512.</td></tr>
   <tr><td>Glitches in Reaper when the track plays a sample</td><td>Check that <b>Prevent anticipative FX</b> is ticked in the track's <b>Track performance options</b>.</td></tr>
+  <tr><td>Glitches on stop and play with effects added</td><td>Send the audio to another track and put the effects on that one. Or raise the <b>safety buffer</b>.</td></tr>
   <tr><td>"already running"</td><td>Close the other copy; if none is visible, restart the PC.</td></tr>
   <tr><td>Grid stays dark</td><td>Close serialosc, then <b>SYSTEM &gt; DEVICES &gt; GRID</b>, port 1.</td></tr>
   <tr><td>HARD will not connect</td><td>Check that the norns is on and on the same Wi-Fi, and that <code>norns.local</code> opens in your browser.</td></tr>

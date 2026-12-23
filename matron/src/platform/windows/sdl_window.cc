@@ -1008,7 +1008,8 @@ static void button_press(int c) {
     } else if (c == SKIN_MUTE) {
         run_lua("_norns.output_mute()");
     } else if (c >= SKIN_PAGE1 && c <= SKIN_PAGE4) {
-        post_window_button(c - SKIN_PAGE1 + 1);
+        if (hw_state() == HW_ON) hw_page(c - SKIN_PAGE1 + 1);
+        else post_window_button(c - SKIN_PAGE1 + 1);
     } else if (c == SKIN_MANUAL) {
         // the guide run.ps1 names; lua's own manual button is the Mac's
         const char *manual = getenv("NORNS_MANUAL");
@@ -1072,8 +1073,11 @@ static void hw_list(const char *text) {
     run_lua(line.c_str());
 }
 
+static int own_page; // this norns' menu page, while the buttons show the hardware's
+
 static void show_hw(int now, bool failed) {
     run_lua("_norns.hw_changed()");
+    skin.page = now == HW_ON ? hw_page_read() : own_page; // the lit page button
     grid_sync();
     grid_changed(NULL);
     vpanes_hw();
@@ -1182,7 +1186,8 @@ static void handle_show(int kind, int n, int value) {
         return;
     }
     if (kind == SDL_BRIDGE_SHOW_PAGE) {
-        skin.page = n;
+        own_page = n;
+        if (hw_state() != HW_ON) skin.page = n;
     } else if (kind == SDL_BRIDGE_SHOW_OUT) {
         if (!drag_fader) { // while held it is where the mouse is
             skin.out_level = n / 1000.0;
@@ -1232,6 +1237,13 @@ void sdl_bridge_init(void) {
     vpanes_init();
     grid_mirror_listen(grid_changed);
     hw_sim_listen([]() { grid_changed(NULL); }, vpanes_arc_changed);
+    hw_page_listen([]() {
+        SDL_Event ev;
+        SDL_zero(ev);
+        ev.type = hw_event;
+        ev.user.code = -1; // only its page changed
+        SDL_PushEvent(&ev);
+    });
     remote_init(remote_control);
 }
 
@@ -1261,7 +1273,12 @@ void sdl_bridge_run(void) {
                 redraw();
             }
         } else if (ev.type == hw_event) {
-            show_hw(ev.user.code, ev.user.data1 != NULL);
+            if (ev.user.code >= 0) {
+                show_hw(ev.user.code, ev.user.data1 != NULL);
+            } else if (hw_state() == HW_ON) {
+                skin.page = hw_page_read();
+                redraw();
+            }
         } else if (ev.type == create_event) {
             int w, h;
             skin_units(&w, &h);

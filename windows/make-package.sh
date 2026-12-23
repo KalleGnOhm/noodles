@@ -1,7 +1,7 @@
 #!/bin/bash
 # Makes a self-contained copy of Noodles for another PC: package/Noodles beside the
 # repository, and Noodles-Windows.zip. Run in an MSYS2 UCRT64 shell after everything is
-# built. No scripts, data or settings of this PC go in, except the small dawtest script.
+# built. No scripts, data or settings of this PC go in (nor our test scripts, dust/code/0Noodles).
 set -euo pipefail
 command -v git >/dev/null || PATH="$PATH:$(cygpath -u "${GITDIR:-L:\\Git\\cmd}")" # git for Windows, not an MSYS2 package here
 repo="$(cd "$(dirname "$0")/.." && pwd)"
@@ -62,7 +62,6 @@ echo "== norns home"
 h="$out/norns-home"
 mkdir -p "$h/dust/code" "$h/dust/audio" "$h/dust/data" "$h/maiden"
 cp -r "$top/norns-home/maiden/"{maiden.exe,maiden.yaml,app} "$h/maiden/"
-cp -r "$top/norns-home/dust/code/dawtest" "$h/dust/code/"
 
 echo "== guide and sources"
 cp -r windows/guide "$out/guide"
