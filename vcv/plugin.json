@@ -5,6 +5,8 @@
   "license": "GPL-3.0-or-later",
   "brand": "Noodles",
   "author": "chall",
+  "pluginUrl": "https://github.com/KalleGnOhm/noodles",
+  "sourceUrl": "https://github.com/KalleGnOhm/noodles",
   "modules": [
     {
       "slug": "Noodles",

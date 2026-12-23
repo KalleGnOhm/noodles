@@ -22,6 +22,7 @@
 #include "base/source/fstreamer.h"
 // after vstsinglecomponenteffect.h, which has to see vsteditcontroller.h first
 #include "knob_view.h"
+#include "device_skin.h" // NOODLES_VERSION
 
 using namespace Steinberg;
 using namespace Steinberg::Vst;
@@ -357,12 +358,12 @@ const FUID kEffectUID(0x7A1C9E04, 0x5B2D4F31, 0x9C8E11D2, 0x4A6F0B18);
 
 } // namespace
 
-BEGIN_FACTORY_DEF("Noodles (unofficial norns port)", "https://github.com/ha1dcre/verdandi", "")
+BEGIN_FACTORY_DEF("Noodles (unofficial norns port)", "https://github.com/KalleGnOhm/noodles", "")
 
 DEF_CLASS2(INLINE_UID_FROM_FUID(kInstrumentUID), PClassInfo::kManyInstances, kVstAudioEffectClass, "Noodles", 0,
-           PlugType::kInstrumentSynth, "0.1.11", kVstVersionString, Verdandi::createInstrument)
+           PlugType::kInstrumentSynth, NOODLES_VERSION, kVstVersionString, Verdandi::createInstrument)
 
 DEF_CLASS2(INLINE_UID_FROM_FUID(kEffectUID), PClassInfo::kManyInstances, kVstAudioEffectClass, "Noodles FX", 0,
-           PlugType::kFx, "0.1.11", kVstVersionString, Verdandi::createEffect)
+           PlugType::kFx, NOODLES_VERSION, kVstVersionString, Verdandi::createEffect)
 
 END_FACTORY
