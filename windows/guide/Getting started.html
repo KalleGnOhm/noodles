@@ -46,7 +46,7 @@ can work it from the same window. An unofficial port and a work in progress, bas
 <nav>
   <a href="#how">How Noodles works</a><a href="#install">Installing, updating, removing</a><a href="#soundcard">First start: your soundcard</a>
   <a href="#start">Your first script</a><a href="#window">The window</a><a href="#norns">Finding your way in norns</a>
-  <a href="#scripts">Scripts and samples</a><a href="#knobs">The 16 knobs</a><a href="#grid">The grid</a><a href="#arc">The arc</a>
+  <a href="#scripts">Scripts and samples</a><a href="#knobs">The 16 knobs</a><a href="#grid">The grid</a><a href="#electra">Electra One</a><a href="#arc">The arc</a>
   <a href="#keyscrow">Keys and crow</a><a href="#midi">MIDI and tempo</a><a href="#daw">In your DAW</a><a href="#rack">In VCV Rack 2</a>
   <a href="#hard">If you have a hardware norns</a><a href="#files">Your files and backups</a><a href="#limits">What does not work</a>
   <a href="#wrong">If something is wrong</a><a href="#report">Reporting a problem</a>
@@ -232,6 +232,29 @@ also work for scripts that listen for those CCs. They are in the standalone wind
 <b>mirrors</b> it: the same lights, and a press on either one counts. Unplug it and the on-screen grid works on its own.
 If a real grid stays dark, close <b>serialosc</b> (only one program can have the grid), then check
 <b>SYSTEM &gt; DEVICES &gt; GRID</b>, port 1.</p>
+
+<h2 id="electra">An Electra One as a grid</h2>
+<p>An <b>Electra One mk2</b> can be a 16 x 8 grid for norns scripts in Noodles: the script's lights show on its screen
+and you touch the pads like grid keys. It is tested with Noodles on a mk2, not on a hardware norns.</p>
+<p>The installer option <b>Electra One grid</b> puts the preset in the <b>electra</b> folder where Noodles is
+installed, and the <b>electragrid</b> mod among your mods.</p>
+<ol>
+  <li>In the Electra One app press <b>Import project</b> and pick <b>noodles-grid.epr</b>.</li>
+  <li>Open the project, go to the <b>Lua</b> tab, and replace what is there with the text of <b>noodles-grid.lua</b>.
+      Save, and send it to the Electra.</li>
+  <li><b>Quit the Electra One app.</b> Windows lets only one program use the Electra's MIDI ports.</li>
+  <li>In Noodles go to <b>SYSTEM</b> &gt; <b>MODS</b>, select <b>electragrid</b>, turn <b>E3</b> to add it, and restart Noodles.</li>
+  <li>Load a script that uses a grid.</li>
+</ol>
+<div class="shot"><img src="mods.png" alt="The MODS page with electragrid"></div>
+<table>
+  <tr><th>Good to know</th><th></th></tr>
+  <tr><td>Other grids</td><td>The Electra takes grid slot 1. A real or on-screen grid there keeps working beside it.</td></tr>
+  <tr><td>The Electra's own menu</td><td>Tap the bottom line, <b>tap here for the menu</b>: a swipe cannot start on the pads.</td></tr>
+  <tr><td>Scripts made for an upright grid</td><td>The pads are fixed sideways, so such a script reads turned.</td></tr>
+  <tr><td>Nothing lights</td><td>Check the mod is added and the Electra One app is closed, then restart Noodles.</td></tr>
+</table>
+<p>Other norns mods work the same way: get them in maiden, add them in SYSTEM &gt; MODS, and restart.</p>
 
 <h2 id="arc">The arc</h2>
 <p>Press <b>ARC</b> for four rings.</p>
