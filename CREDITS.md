@@ -19,6 +19,10 @@ starts from that work, and the script builder and Weave come from it.
 
 **A big thank you, ha1dcre!** Without Verdandi there would be no Noodles.
 
+The script builder is drawn with [Blockly](https://developers.google.com/blockly) by Google
+(Apache 2.0) and previews scripts with [Fengari](https://fengari.io/) by Benoit Giannangeli and
+Daurnimator (MIT).
+
 ## Sound and system
 
 - [SuperCollider](https://supercollider.github.io/) by James McCartney and the SuperCollider community
