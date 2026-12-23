@@ -1,0 +1,52 @@
+name: A script does not work
+description: A norns script that fails or behaves wrong in Noodles
+labels: [script]
+body:
+  - type: input
+    id: script
+    attributes:
+      label: Script name and link
+      placeholder: ";install https://github.com/name/script"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Noodles version
+      placeholder: ver.0.1.0
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What did you do, and what did you expect?
+      description: Which keys, knobs or grid. Does it work on a real norns, if you have one?
+    validations:
+      required: true
+  - type: textarea
+    id: screen
+    attributes:
+      label: What does the screen say?
+      description: Drag in a screenshot or photo.
+  - type: textarea
+    id: error
+    attributes:
+      label: Error text from maiden
+      description: Load the script, press MAIDEN and copy the pane at the bottom.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: >-
+        Drag in norns.log and sclang.log from the norns-home folder, copied right after it failed.
+        They can show your Windows user name, so look through them first.
+  - type: input
+    id: setup
+    attributes:
+      label: Your setup
+      placeholder: Windows 11, VST3 in Reaper, grid 128, MIDI controller
+    validations:
+      required: true

@@ -32,6 +32,7 @@ An unofficial port, **not made or supported by monome**, built on
 [Verdandi](https://github.com/ha1dcre/verdandi), the macOS port.
 
 - [Getting scripts](GETTING-SCRIPTS.md)
+- [A script does not work: what we need](GETTING-SCRIPTS.md#a-script-does-not-work-what-we-need)
 - [Report a problem](../../issues/new/choose) (please ask here, not at monome)
 - [What was changed for Windows](windows/CHANGES.md)
 

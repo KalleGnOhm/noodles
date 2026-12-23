@@ -39,4 +39,17 @@ Drop audio files on the Noodles window. They land in `norns-home\dust\audio\drop
 - **It has its own sound engine** (a `.sc` file): close Noodles and open it again.
 - **It says something is missing and offers to download it:** many of those downloads are made for
   the norns' own processor and do not run on Windows.
-- **Still stuck?** [Report it](../../issues/new/choose) and say which script.
+
+## A script does not work: what we need
+
+[Report it](../../issues/new/choose) and choose **A script does not work**. To fix it we need:
+
+1. The script's **name and link** (the `;install` line or its web page).
+2. Your **Noodles version**, from the top corner of the window.
+3. What the norns **screen** says: a screenshot or a photo.
+4. The **error text**: load the script, press **MAIDEN** and copy the pane at the bottom.
+5. **`norns.log` and `sclang.log`** from the `norns-home` folder, copied right after it failed.
+6. What you **did** and what you **expected**.
+7. Your **setup**: Windows 10 or 11; program, VST3 or VCV Rack; grid, arc or MIDI controller.
+
+Logs can show your Windows user name, so look through them before posting.
