@@ -116,7 +116,7 @@ press <b>SETUP</b> in the Noodles window.</p>
   <div><em>2</em>Press <b>MAIDEN</b>. In your browser, open the catalog, pick a script and install it. <b>awake</b> is a good first one.</div>
   <div><em>3</em>Back in Noodles, press <b>K3</b> on <b>SELECT</b>, choose the script with <b>E2</b> and press <b>K3</b> to run it.</div>
 </div>
-<p>If the script has its own sound engine, close Noodles and open it again before loading it. Turn your speakers down
+<p>After getting a script, restart before loading it (see <a href="#scripts">Scripts and samples</a>). Turn your speakers down
 before switching a microphone on.</p>
 
 <h2 id="window">The window</h2>
@@ -180,6 +180,9 @@ In a script, the keys and knobs do whatever that script decided; many add a seco
 <h2 id="scripts">Scripts and samples</h2>
 <p>Scripts are made by the norns community, each by its own author. Read the script's page or notes: they say what the
 keys and knobs do.</p>
+<p><b>Where to find them:</b> <a href="https://splines.cc/">splines.cc</a>, a community catalog of monome scripts with search and
+filters, and the <a href="https://llllllll.co/tags/c/library/18/norns/15">lines library</a> (llllllll.co/tags/c/library/18/norns/15),
+where each norns script has its own thread. Copy the script's <b>;install</b> line there and use <b>Install a script from a link</b>.</p>
 <table>
   <tr><th>To do this</th><th>Do this</th></tr>
   <tr><td>Get one from the catalog</td><td>Press <b>MAIDEN</b>, open the catalog, install.</td></tr>
@@ -190,8 +193,16 @@ keys and knobs do.</p>
   <tr><td>Use your own samples</td><td>Drag a WAV, AIFF, FLAC or OGG file onto the Noodles window or the plugin. It goes to <code>audio\dropped</code>; a script with a file setting loads it at once, others find it with their file browser.</td></tr>
   <tr><td>Remove a script</td><td>Delete it in maiden, or delete its folder in <code>dust\code</code>.</td></tr>
 </table>
-<p class="note">After installing a script with its own sound engine, <b>close Noodles and open it again</b>. Scripts that
-offer to download extra programs for the norns' own processor cannot use them on Windows.</p>
+<h3>After getting a script: restart</h3>
+<p>It is a good idea to restart norns after fetching a script, before loading it. A script with its own sound engine will
+not run until you do. Any of these works:</p>
+<ul>
+  <li><b>HOME &gt; SYSTEM &gt; RESTART</b>: Noodles starts again by itself.</li>
+  <li><b>HOME &gt; SLEEP</b>: Noodles closes. Open it again.</li>
+  <li><b>Close the program</b> and open it again.</li>
+</ul>
+<p>In your DAW or VCV Rack, if the screen says Noodles is not running, click it to start it.</p>
+<p class="note">Scripts that offer to download extra programs for the norns' own processor cannot use them on Windows.</p>
 
 <h2 id="knobs">The 16 knobs</h2>
 <p>Press the arrow to show them. Each knob can turn one of the loaded script's parameters.</p>
