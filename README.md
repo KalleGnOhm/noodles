@@ -5,28 +5,28 @@ monome, on a Windows PC: as a program, which you can also play from your DAW or 
 
 ## One norns, three ways to reach it
 
-**The Noodles program is the norns.** It runs the scripts and makes the sound. The VST3 plugin and
-the VCV Rack module are **not norns by themselves**: they are **bridges** to the program. They carry
+**The Noodles program is the norns.** It runs the scripts and makes the sound. The VST3 bridge and
+the VCV Rack bridge are **not norns by themselves**: they connect to the program. They carry
 audio, notes, clock and knobs back and forth, and show the norns window inside your DAW or Rack.
 
-| | Standalone | VST3 plugin | VCV Rack module |
+| | Standalone | VST3 bridge | VCV Rack bridge |
 |---|---|---|---|
 | Runs the scripts | yes | no, the program does | no, the program does |
 | Needs Noodles installed | it is Noodles | yes, and starts it for you | yes, and starts it for you |
-| Audio input from | your soundcard | the DAW track (**Noodles FX**) | the module's IN L / IN R jacks |
-| Sound goes | to your soundcard | to the DAW track | to the module's jacks |
+| Audio input from | your soundcard | the DAW track (**Noodles FX**) | the bridge's IN L / IN R jacks |
+| Sound goes | to your soundcard | to the DAW track | to the bridge's jacks |
 
-In the plugin and the module, norns gets its audio input from the DAW or from Rack, not from your
+In both bridges, norns gets its audio input from the DAW or from Rack, not from your
 soundcard's inputs.
 
 What this means in practice:
 
 - **Scripts that work on incoming sound** (effects, loopers, granular) need **Noodles FX** in your
   DAW. The **Noodles** instrument has no audio input: use it for scripts that make their own sound.
-- **One at a time.** There is one norns, so only one plugin or module can use it. A second copy in
+- **One at a time.** There is one norns, so only one bridge can use it. A second copy in
   the same project does not give you a second norns.
 - **Same sample rate** in your DAW and in Noodles.
-- **It runs live.** A safety buffer in the plugin covers hiccups; raise it if the sound crackles.
+- **It runs live.** A safety buffer in the VST3 bridge covers hiccups; raise it if the sound crackles.
 
 An unofficial port, **not made or supported by monome**, built on
 [Verdandi](https://github.com/ha1dcre/verdandi), the macOS port.
@@ -52,7 +52,7 @@ stays on the norns, and nothing is installed on it.
 - K1-K3, E1-E3, the computer keys and the 16 knobs work the script on the norns.
 - The on-screen **grid** and **arc** can play it, so you do not need real ones.
 - **KEYS**, your MIDI controller and your DAW's notes play it.
-- It works from the program, the VST3 plugin and the VCV Rack module.
+- It works from the program, the VST3 bridge and the VCV Rack bridge.
 - **SETUP** sends a script to the norns, or fetches one from it.
 
 > **Tested only with the [Norns Shield Pro](https://freepoet.co.uk/norns-shield-pro) built by freepoet.** Other norns should work,
