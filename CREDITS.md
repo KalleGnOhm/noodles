@@ -17,6 +17,8 @@ and their contributors'.
 [Verdandi](https://github.com/ha1dcre/verdandi) by **ha1dcre** brought norns to macOS. Noodles
 starts from that work, and the script builder and Weave come from it.
 
+**A big thank you, ha1dcre!** Without Verdandi there would be no Noodles.
+
 ## Sound and system
 
 - [SuperCollider](https://supercollider.github.io/) by James McCartney and the SuperCollider community
