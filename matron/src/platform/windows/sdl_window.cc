@@ -763,6 +763,7 @@ static void input_menu(void) {
 static int held_key, drag_enc, drag_x, drag_y;
 static double drag_acc;
 static bool drag_fader;
+static double fader_from; // the OUT knob: the level, not yet rounded to 0-1, as it is dragged
 
 // the OUT fader and MUTE: lua/core/menu.lua owns the level and shows it back
 static void run_lua(const char *line) {
@@ -771,10 +772,14 @@ static void run_lua(const char *line) {
     event_post(ev);
 }
 
-static void fader_set(double value) {
+static Uint32 far_until; // the plugin or module is turning VOLUME: norns' late answers are old news
+
+// draw false: for the plugin's turns, which come faster than a window is drawn
+static void fader_set(double value, bool draw = true) {
     skin.out_level = value;
     skin.out_muted = 0;
-    redraw();
+    if (draw) redraw();
+    else stale = true; // next_event draws when it has caught up
     char line[64];
     // thousandths, so that no locale puts a comma in the number
     snprintf(line, sizeof(line), "_norns.output_fader(%d / 1000)", (int)(skin.out_level * 1000 + 0.5));
@@ -965,7 +970,13 @@ static void button_down(int x, int y, int clicks) {
         } else {
             drag_fader = true;
             SDL_CaptureMouse(SDL_TRUE);
-            fader_to(y);
+            if (skin_out_knob()) { // turned like the encoders: a click alone changes nothing
+                fader_from = skin.out_level;
+                drag_x = x;
+                drag_y = y;
+            } else {
+                fader_to(y);
+            }
         }
     } else if (c >= SKIN_K1 && c <= SKIN_K3) {
         held_key = c - SKIN_K1 + 1;
@@ -1135,7 +1146,8 @@ static void handle_show(int kind, int n, int value) {
         if ((n >= SKIN_PAGE1 && n <= SKIN_MANUAL) || n == SKIN_MUTE || n == SKIN_HARD) button_press(n);
         return;
     } else if (kind == REMOTE + 4) { // SN_FADER
-        fader_set(value < 0 ? 0 : value > 1000 ? 1 : value / 1000.0);
+        fader_set(value < 0 ? 0 : value > 1000 ? 1 : value / 1000.0, false);
+        far_until = SDL_GetTicks() + 500;
         return;
     } else if (kind == REMOTE + 5) { // SN_STEP
         char line[48];
@@ -1189,7 +1201,7 @@ static void handle_show(int kind, int n, int value) {
         own_page = n;
         if (hw_state() != HW_ON) skin.page = n;
     } else if (kind == SDL_BRIDGE_SHOW_OUT) {
-        if (!drag_fader) { // while held it is where the mouse is
+        if (!drag_fader && SDL_GetTicks() >= far_until) { // while held it is where the mouse is
             skin.out_level = n / 1000.0;
             skin.out_muted = value != 0;
         }
@@ -1311,7 +1323,16 @@ void sdl_bridge_run(void) {
         } else if (ev.type == SDL_MOUSEBUTTONUP && ev.button.button == SDL_BUTTON_LEFT) {
             button_up();
         } else if (ev.type == SDL_MOUSEMOTION && drag_fader) {
-            fader_to(ev.motion.y);
+            if (!skin_out_knob()) {
+                fader_to(ev.motion.y);
+                continue;
+            }
+            // up and right are louder; 200 units from silence to full
+            fader_from += ((ev.motion.x - drag_x) - (ev.motion.y - drag_y)) / (geom.s > 0 ? geom.s : 1) / 200.0;
+            fader_from = fader_from < 0 ? 0 : fader_from > 1 ? 1 : fader_from;
+            drag_x = ev.motion.x;
+            drag_y = ev.motion.y;
+            if (fader_from != skin.out_level) fader_set(fader_from);
         } else if (ev.type == SDL_MOUSEMOTION && drag_enc) {
             // up and right turn clockwise
             drag_acc += ((ev.motion.x - drag_x) - (ev.motion.y - drag_y)) / (geom.s > 0 ? geom.s : 1);

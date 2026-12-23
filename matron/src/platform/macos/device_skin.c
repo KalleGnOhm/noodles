@@ -50,15 +50,39 @@ static const double setup_x = 884;
 #endif
 static const double big_knob_r = 50;
 
-// in the black look E2 and E3 are centred between the screen and the fader, and K2 and K3
-// sit straight under them
+// Noodles on Windows, black look: OUT is a knob like the encoders, MUTE a key under it. E2, E3
+// and OUT are spread evenly from the screen to where the top row ends, K2, K3 and MUTE under them
+static const double out_edge = 942;
+
+int skin_out_knob(void) {
+    return CAPS && skin_style() == SKIN_STYLE_FLAT;
+}
+
 static pt_t enc_at(int i) {
     pt_t p = enc_pos[i];
-    if (CAPS && i > 0 && skin_style() == SKIN_STYLE_FLAT) {
-        double middle = (bezel_x + bezel_w + fader_x - 20) / 2; // 20: the fader's scale marks
-        p.x += middle - (enc_pos[1].x + enc_pos[2].x) / 2;
+    if (i > 0 && skin_out_knob()) {
+        double from = bezel_x + bezel_w, gap = (out_edge - from - 6 * big_knob_r) / 3;
+        p.x = from + gap + big_knob_r + (i - 1) * (2 * big_knob_r + gap);
     }
     return p;
+}
+
+static pt_t out_at(void) {
+    pt_t p = {out_edge - big_knob_r, enc_pos[1].y};
+    return p;
+}
+
+static void mute_rect(double *x, double *y, double *w, double *h) {
+    if (skin_out_knob()) {
+        *x = out_at().x - 31;
+        *y = key_pos[1].y - 31;
+        *w = *h = 62;
+    } else {
+        *x = mute_x;
+        *y = mute_y;
+        *w = mute_w;
+        *h = mute_h;
+    }
 }
 
 static pt_t key_at(int i) {
@@ -170,7 +194,7 @@ static double dist(pt_t a, pt_t b) {
 
 // encoder i (0-2) with its shadow, in device pixels
 void skin_enc_circle(const skin_geom_t *g, int i, double *x, double *y, double *r) {
-    pt_t p = enc_at(i);
+    pt_t p = i == 3 ? out_at() : enc_at(i); // 3: the VOLUME knob
     *x = g->ox + p.x * g->s;
     *y = g->oy + p.y * g->s;
     *r = (enc_reach() + 8) * g->s;
@@ -195,10 +219,14 @@ int skin_hit(const skin_geom_t *g, double x, double y) {
             return SKIN_E1 + i;
         }
     }
-    if (fabs(p.x - fader_x) <= fader_cap_w / 2 + 6 && p.y >= fader_top - fader_cap_h && p.y <= fader_bottom + fader_cap_h) {
+    if (skin_out_knob()) {
+        if (dist(p, out_at()) <= big_knob_r + 8) return SKIN_FADER;
+    } else if (fabs(p.x - fader_x) <= fader_cap_w / 2 + 6 && p.y >= fader_top - fader_cap_h && p.y <= fader_bottom + fader_cap_h) {
         return SKIN_FADER;
     }
-    if (p.x >= mute_x - 3 && p.x <= mute_x + mute_w + 3 && p.y >= mute_y - 3 && p.y <= mute_y + mute_h + 3) {
+    double mx, my, mw, mh;
+    mute_rect(&mx, &my, &mw, &mh);
+    if (p.x >= mx - 3 && p.x <= mx + mw + 3 && p.y >= my - 3 && p.y <= my + mh + 3) {
         return SKIN_MUTE;
     }
 #if CAPS
@@ -428,9 +456,10 @@ static void flat_static(cairo_t *cr, const skin_geom_t *g) {
     cairo_stroke(cr);
     static const char *names[3][2] = {{"K1", "E1"}, {"K2", "E2"}, {"K3", "E3"}};
     for (int i = 0; i < 3; i++) {
-        flat_label(cr, key_at(i), key_r, names[i][0]);
+        if (!CAPS) flat_label(cr, key_at(i), key_r, names[i][0]); // keycaps carry their own
         flat_label(cr, enc_at(i), enc_reach(), names[i][1]);
     }
+    if (skin_out_knob()) flat_label(cr, out_at(), enc_reach(), "VOLUME");
     if (CAPS) flat_name(cr);
 }
 
@@ -466,10 +495,9 @@ static void keycap(cairo_t *cr, double x, double y, double w, double h, double r
 }
 
 // a large knob: ridged side, a top face, a pointer that walks round with the turns
-static void big_knob(cairo_t *cr, pt_t c, int ticks, int hover) {
+static void big_knob(cairo_t *cr, pt_t c, double a, double m, int live, int hover) {
     const double r = big_knob_r, top = r - 9;
     const int ridges = 48;
-    double a = ticks * (2 * M_PI / ridges / 3);
     circle(cr, c.x, c.y + 4, r + 2);
     cairo_set_source_rgba(cr, 0, 0, 0, 0.45);
     cairo_fill(cr);
@@ -498,20 +526,28 @@ static void big_knob(cairo_t *cr, pt_t c, int ticks, int hover) {
     cairo_set_line_width(cr, 1);
     cairo_set_source_rgba(cr, 1, 1, 1, 0.1);
     cairo_stroke(cr);
-    double m = -M_PI / 2 + ticks * FLAT_DOT_STEP;
     cairo_set_line_width(cr, 3.5);
     cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
     cairo_move_to(cr, c.x + cos(m) * (top * 0.45), c.y + sin(m) * (top * 0.45));
     cairo_line_to(cr, c.x + cos(m) * (top - 5), c.y + sin(m) * (top - 5));
-    flat_rgb(cr, FLAT_ACCENT, 1);
+    flat_rgb(cr, live ? FLAT_ACCENT : FLAT_DIM, 1);
     cairo_stroke(cr);
     cairo_set_line_cap(cr, CAIRO_LINE_CAP_BUTT);
 }
 
 // a round key: lit while held
-static void flat_key(cairo_t *cr, pt_t c, int down, int hover) {
+static void flat_key(cairo_t *cr, pt_t c, const char *name, int down, int hover) {
     if (CAPS) {
         keycap(cr, c.x - 31, c.y - 31, 62, 62, 9, down, hover, down); // lit while held
+        // its name on the cap, as on MUTE
+        cairo_select_font_face(cr, "Helvetica Neue", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
+        cairo_set_font_size(cr, 10);
+        cairo_text_extents_t te;
+        cairo_text_extents(cr, name, &te);
+        double mid = c.y - (down ? -0.5 : 2.5);
+        cairo_move_to(cr, c.x - te.width / 2 - te.x_bearing, mid - te.height / 2 - te.y_bearing);
+        flat_rgb(cr, down ? FLAT_BG : FLAT_SOFT, 1);
+        cairo_show_text(cr, name);
         return;
     }
     circle(cr, c.x, c.y, 25);
@@ -524,7 +560,7 @@ static void flat_key(cairo_t *cr, pt_t c, int down, int hover) {
 // an endless knob: a dot walks round it with the turns
 static void flat_knob(cairo_t *cr, pt_t c, int ticks, int hover) {
     if (CAPS) {
-        big_knob(cr, c, ticks, hover);
+        big_knob(cr, c, ticks * (2 * M_PI / 48 / 3), -M_PI / 2 + ticks * FLAT_DOT_STEP, 1, hover);
         return;
     }
     circle(cr, c.x, c.y, 31);
@@ -875,22 +911,24 @@ static void draw_toast(cairo_t *cr, const char *text, int recording) {
 // MUTE, dark flat: a button like the others
 static void flat_mute(cairo_t *cr, const skin_state_t *st) {
     int down = st->button_down == SKIN_MUTE;
+    double x, y, w, h;
+    mute_rect(&x, &y, &w, &h);
     if (CAPS) {
-        keycap(cr, mute_x, mute_y, mute_w, mute_h, 7, down, st->hover == SKIN_MUTE, st->out_muted);
+        keycap(cr, x, y, w, h, skin_out_knob() ? 9 : 7, down, st->hover == SKIN_MUTE, st->out_muted);
     } else {
-        rounded_rect(cr, mute_x, mute_y, mute_w, mute_h, 7);
+        rounded_rect(cr, x, y, w, h, 7);
         flat_rgb(cr, down ? FLAT_FACE_DOWN : st->hover == SKIN_MUTE ? FLAT_FACE_UP
                                                                     : FLAT_FACE,
                  1);
         cairo_fill(cr);
     }
-    double mid = mute_y + mute_h / 2 - (CAPS ? (down ? -0.5 : 2.5) : 0);
-    if (!CAPS) draw_led(cr, mute_x + 10, mid, st->out_muted);
+    double mid = y + h / 2 - (CAPS ? (down ? -0.5 : 2.5) : 0);
+    if (!CAPS) draw_led(cr, x + 10, mid, st->out_muted);
     cairo_select_font_face(cr, "Helvetica Neue", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
     cairo_set_font_size(cr, 10);
     cairo_text_extents_t te;
     cairo_text_extents(cr, "MUTE", &te);
-    double area = CAPS ? mute_x : mute_x + 17, area_w = CAPS ? mute_w : mute_w - 19;
+    double area = CAPS ? x : x + 17, area_w = CAPS ? w : w - 19;
     cairo_move_to(cr, area + (area_w - te.width) / 2 - te.x_bearing, mid - te.height / 2 - te.y_bearing);
     flat_rgb(cr, !st->out_muted ? FLAT_SOFT : CAPS ? FLAT_BG : FLAT_TEXT, 1);
     cairo_show_text(cr, "MUTE");
@@ -900,6 +938,13 @@ static void flat_mute(cairo_t *cr, const skin_state_t *st) {
 static void draw_fader(cairo_t *cr, const skin_state_t *st) {
     double v = st->out_level < 0 ? 0 : st->out_level > 1 ? 1
                                                          : st->out_level;
+    if (skin_out_knob()) {
+        // three quarters of a turn, from seven o'clock round to five
+        double turn = v * 1.5 * M_PI;
+        big_knob(cr, out_at(), turn, 0.75 * M_PI + turn, !st->out_muted, st->hover == SKIN_FADER);
+        flat_mute(cr, st);
+        return;
+    }
     double cy = fader_bottom - v * (fader_bottom - fader_top);
     int hover = st->hover == SKIN_FADER;
 
@@ -1039,7 +1084,8 @@ void skin_draw_controls(cairo_t *cr, const skin_geom_t *g, const skin_state_t *s
     }
     for (int i = 0; i < 3; i++) {
         if (FLAT) {
-            flat_key(cr, key_at(i), st->key_down[i], st->hover == SKIN_K1 + i);
+            static const char *names[3] = {"K1", "K2", "K3"};
+            flat_key(cr, key_at(i), names[i], st->key_down[i], st->hover == SKIN_K1 + i);
             flat_knob(cr, enc_at(i), st->enc_ticks[i], st->hover == SKIN_E1 + i);
         } else {
             draw_key(cr, key_at(i), st->key_down[i], st->hover == SKIN_K1 + i);

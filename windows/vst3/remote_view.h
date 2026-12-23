@@ -145,12 +145,13 @@ class RemoteView : public knob_strip {
         skin_set_style(style);
         skin_state_t still = st; // st but for the encoders
         memcpy(still.enc_ticks, st_.enc_ticks, sizeof(still.enc_ticks));
+        if (skin_out_knob()) still.out_level = st_.out_level; // a knob too
         bool whole = !baseDrawn_ || memcmp(&still, &st_, sizeof(st)) || style != style_ || screen != screen_ || open != open_;
         if (whole || memcmp(&st, &st_, sizeof(st))) {
             cairo_t *b = cairo_create(base_);
-            if (!whole) { // only encoders turned: draw inside theirs
-                for (int i = 0; i < 3; i++) {
-                    if (st.enc_ticks[i] == st_.enc_ticks[i]) continue;
+            if (!whole) { // only knobs turned: draw inside theirs
+                for (int i = 0; i < 4; i++) {
+                    if (i < 3 ? st.enc_ticks[i] == st_.enc_ticks[i] : st.out_level == st_.out_level) continue;
                     double x, y, r;
                     skin_enc_circle(&geom_, i, &x, &y, &r);
                     cairo_rectangle(b, floor(x - r), floor(y - r), ceil(2 * r), ceil(2 * r));
@@ -229,7 +230,12 @@ class RemoteView : public knob_strip {
                 send(SN_RESET, 0, 0);
             } else {
                 fader_ = true;
-                fader(y);
+                if (skin_out_knob()) { // turned like the encoders: a click alone changes nothing
+                    turn_ = st_.out_level;
+                    turnLast_ = (y - x) / geom_.s;
+                } else {
+                    fader(y);
+                }
             }
         } else if (c != SKIN_NONE) {
             send(SN_CLICK, c, 0);
@@ -238,7 +244,13 @@ class RemoteView : public knob_strip {
     }
 
     void move(float x, float y) {
-        if (fader_) fader(y);
+        if (fader_ && !skin_out_knob()) fader(y);
+        if (fader_ && skin_out_knob() && turnLast_ != (y - x) / geom_.s) { // as in Noodles' window
+            turn_ += (turnLast_ - (y - x) / geom_.s) / 200;
+            turn_ = turn_ < 0 ? 0 : turn_ > 1 ? 1 : turn_;
+            turnLast_ = (y - x) / geom_.s;
+            send(SN_FADER, 0, (int)lrint(turn_ * 1000));
+        }
         if (!drag_) return;
         int steps = (int)((last_ - (y - x) / geom_.s) / 5);
         if (steps) {
@@ -347,5 +359,6 @@ class RemoteView : public knob_strip {
     float scale_ = 1, last_ = 0;
     uint32_t drawn_ = 0;
     bool wasRunning_ = false, fader_ = false;
+    double turn_ = 0, turnLast_ = 0; // the OUT knob as it is dragged
     int key_ = 0, drag_ = 0, keys_ = 0; // keys_: bit n, K n held by the keyboard
 };

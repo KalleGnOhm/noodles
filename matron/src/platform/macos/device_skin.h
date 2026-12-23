@@ -104,6 +104,8 @@ int skin_nearest_enc(const skin_geom_t *g, double x, double y);
 
 // the OUT fader's value (0-1) for the pointer at device pixel height y
 extern double skin_fader_value(const skin_geom_t *g, double y);
+// OUT is drawn as a knob, turned by dragging it like an encoder
+extern int skin_out_knob(void);
 
 // the oled pixel (0-127, 0-63) under device pixel x/y; false if it is not on the oled
 extern int skin_oled_pixel(const skin_geom_t *g, double x, double y, int *ox, int *oy);

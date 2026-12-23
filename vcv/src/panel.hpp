@@ -1,4 +1,4 @@
-// the norns part of the module: screen, keys, encoders, buttons and OUT, drawn in the black
+// the norns part of the module: screen, keys, encoders, buttons and VOLUME, drawn in the black
 // look of Noodles and working like its window. positions in mm
 #pragma once
 
@@ -61,7 +61,7 @@ struct NornsPanel : rack::widget::OpaqueWidget {
 
     static const Spot *spots(int *n) {
         static const Spot s[] = {
-            // 4, 3 and 4 with HARD, centred on the panel, HARD over the OUT fader. no MIC:
+            // 4, 3 and 4 with HARD, centred on the panel. no MIC:
             // the module has IN L and IN R
             {SKIN_PAGE1 + 0, 11.60f, 14.00f, 11.20f, 7.60f, "MIX"},
             {SKIN_PAGE1 + 1, 23.80f, 14.00f, 11.20f, 7.60f, "TAPE"},
@@ -76,12 +76,13 @@ struct NornsPanel : rack::widget::OpaqueWidget {
             {SKIN_HARD, 140.80f, 14.00f, 11.20f, 7.60f, "HARD"},
             {SKIN_K1 + 0, 11.25f, 27.00f, 10.50f, 10.50f, "K1"},
             {SKIN_E1 + 0, 29.00f, 27.00f, 14.00f, 14.00f, "E1"},
-            {SKIN_E1 + 1, 99.00f, 49.00f, 14.00f, 14.00f, "E2"},
-            {SKIN_E1 + 2, 120.50f, 49.00f, 14.00f, 14.00f, "E3"},
-            {SKIN_K1 + 1, 99.00f, 69.00f, 10.50f, 10.50f, "K2"},
-            {SKIN_K1 + 2, 120.50f, 69.00f, 10.50f, 10.50f, "K3"},
-            {SKIN_FADER, 140.90f, 48.00f, 8.00f, 38.00f, "OUT"},
-            {SKIN_MUTE, 140.90f, 73.00f, 11.00f, 6.60f, "MUTE"},
+            // three columns spread evenly from the screen to where HARD ends
+            {SKIN_E1 + 1, 96.47f, 49.00f, 14.00f, 14.00f, "E2"},
+            {SKIN_E1 + 2, 117.93f, 49.00f, 14.00f, 14.00f, "E3"},
+            {SKIN_FADER, 139.40f, 49.00f, 14.00f, 14.00f, "VOLUME"},
+            {SKIN_K1 + 1, 96.47f, 69.00f, 10.50f, 10.50f, "K2"},
+            {SKIN_K1 + 2, 117.93f, 69.00f, 10.50f, 10.50f, "K3"},
+            {SKIN_MUTE, 139.40f, 69.00f, 10.50f, 10.50f, "MUTE"},
         };
         *n = (int)(sizeof(s) / sizeof(s[0]));
         return s;
@@ -117,14 +118,7 @@ struct NornsPanel : rack::widget::OpaqueWidget {
         OpaqueWidget::step();
     }
 
-    // the OUT fader's travel, in mm
-    static constexpr float TOP = 31, BOTTOM = 63;
-
-    void fader() {
-        float mm = at.y / rack::mm2px(rack::math::Vec(0, 1)).y;
-        float v = rack::math::clamp((BOTTOM - mm) / (BOTTOM - TOP), 0.f, 1.f);
-        view_send(SN_FADER, 0, (int)std::lround(v * 1000));
-    }
+    float volume = 0; // the VOLUME knob's level while it is dragged
 
     void onButton(const ButtonEvent &e) override {
         if (e.button != GLFW_MOUSE_BUTTON_LEFT) return; // right: Rack's module menu
@@ -143,7 +137,7 @@ struct NornsPanel : rack::widget::OpaqueWidget {
         } else if (held >= SKIN_K1 && held <= SKIN_K3) {
             view_send(SN_KEY, held - SKIN_K1 + 1, 1);
         } else if (held == SKIN_FADER) {
-            fader();
+            volume = view.state.out_level; // turned like the encoders: a click alone changes nothing
         } else if (held >= SKIN_PAGE1 && held != SKIN_FADER && !(held >= SKIN_E1 && held <= SKIN_E3)) {
             view_send(SN_CLICK, held, 0);
         }
@@ -165,7 +159,9 @@ struct NornsPanel : rack::widget::OpaqueWidget {
                 view_send(SN_ENC, held - SKIN_E1 + 1, steps);
             }
         } else if (held == SKIN_FADER) {
-            fader();
+            // as in the window: up and right are louder, 200 layout units from silence to full
+            volume = rack::math::clamp(volume + (d.x - d.y) / (200 * rack::mm2px(rack::math::Vec(UNIT, 0)).x), 0.f, 1.f);
+            view_send(SN_FADER, 0, (int)std::lround(volume * 1000));
         }
     }
 
@@ -252,10 +248,9 @@ struct NornsPanel : rack::widget::OpaqueWidget {
     }
 
     // a knurled knob of radius 50, in layout units, around 0, 0
-    static void knob(NVGcontext *vg, int ticks) {
+    static void knob(NVGcontext *vg, float a, float m, bool live) {
         const float r = 50, top = r - 9;
         const int ridges = 48;
-        float a = ticks * (2 * (float)M_PI / ridges / 3);
         nvgBeginPath(vg);
         nvgCircle(vg, 0, 4, r + 2);
         nvgFillColor(vg, rgb(0, 0.45f));
@@ -276,13 +271,12 @@ struct NornsPanel : rack::widget::OpaqueWidget {
         nvgCircle(vg, 0, 0, top);
         shade(vg, -top, top, 0x3a3a42, 0x26262b);
         edge(vg, 0.1f);
-        float m = -(float)M_PI / 2 + ticks * (2 * (float)M_PI / 64);
         nvgBeginPath(vg);
         nvgMoveTo(vg, std::cos(m) * top * 0.45f, std::sin(m) * top * 0.45f);
         nvgLineTo(vg, std::cos(m) * (top - 5), std::sin(m) * (top - 5));
         nvgLineCap(vg, NVG_ROUND);
         nvgStrokeWidth(vg, 3.5f);
-        nvgStrokeColor(vg, rgb(FLAT_ACCENT));
+        nvgStrokeColor(vg, rgb(live ? FLAT_ACCENT : FLAT_DIM));
         nvgStroke(vg);
         nvgLineCap(vg, NVG_BUTT);
     }
@@ -305,38 +299,19 @@ struct NornsPanel : rack::widget::OpaqueWidget {
         for (int i = 0; i < n; i++) {
             Vec c = mm2px(Vec(s[i].x, s[i].y)), d = mm2px(Vec(s[i].w, s[i].h));
             int id = s[i].id;
-            if (id >= SKIN_E1 && id <= SKIN_E3) {
+            if ((id >= SKIN_E1 && id <= SKIN_E3) || id == SKIN_FADER) {
                 nvgSave(vg);
                 nvgTranslate(vg, c.x, c.y);
                 nvgScale(vg, d.x / 100, d.x / 100); // the knob is 100 units across
-                knob(vg, view.state.enc_ticks[id - SKIN_E1]);
+                if (id == SKIN_FADER) { // three quarters of a turn, from seven o'clock round to five
+                    float turn = rack::math::clamp((float)view.state.out_level, 0.f, 1.f) * 1.5f * (float)M_PI;
+                    knob(vg, turn, 0.75f * (float)M_PI + turn, !view.state.out_muted);
+                } else {
+                    const int ticks = view.state.enc_ticks[id - SKIN_E1];
+                    knob(vg, ticks * (2 * (float)M_PI / 48 / 3), -(float)M_PI / 2 + ticks * (2 * (float)M_PI / 64), true);
+                }
                 nvgRestore(vg);
                 words(vg, Vec(c.x, c.y + d.y / 2 + 8), 10, dim, s[i].label);
-            } else if (id == SKIN_FADER) {
-                float x = c.x, top = mm2px(Vec(0, TOP)).y, bottom = mm2px(Vec(0, BOTTOM)).y;
-                float v = rack::math::clamp((float)view.state.out_level, 0.f, 1.f);
-                float y = bottom - (bottom - top) * v;
-                words(vg, Vec(x, top - 11), 10, dim, s[i].label);
-                nvgBeginPath(vg); // scale marks
-                for (int k = 0; k <= 8; k++) {
-                    float at = top + k * (bottom - top) / 8, w = (k % 4 == 0 ? 9 : 5) * u;
-                    nvgMoveTo(vg, x - 11 * u - w, at);
-                    nvgLineTo(vg, x - 11 * u, at);
-                    nvgMoveTo(vg, x + 11 * u, at);
-                    nvgLineTo(vg, x + 11 * u + w, at);
-                }
-                nvgStrokeWidth(vg, 0.7f);
-                nvgStrokeColor(vg, rgb(FLAT_LINE));
-                nvgStroke(vg);
-                slab(vg, x - 4 * u, top - 3 * u, 8 * u, bottom - top + 6 * u, 4 * u, rgb(FLAT_BG));
-                if (!view.state.out_muted && v > 0) slab(vg, x - 2 * u, y, 4 * u, bottom - y, 2 * u, amber);
-                slab(vg, x - 17 * u, y - 9 * u, 34 * u, 18 * u, 4 * u, rgb(FLAT_FACE_UP));
-                nvgBeginPath(vg);
-                nvgMoveTo(vg, x - 11 * u, y);
-                nvgLineTo(vg, x + 11 * u, y);
-                nvgStrokeWidth(vg, u);
-                nvgStrokeColor(vg, bright);
-                nvgStroke(vg);
             } else {
                 bool key = id >= SKIN_K1 && id <= SKIN_K3;
                 bool down = held == id || (key && view.state.key_down[id - SKIN_K1]);
@@ -344,12 +319,12 @@ struct NornsPanel : rack::widget::OpaqueWidget {
                 nvgSave(vg);
                 nvgTranslate(vg, c.x, c.y);
                 nvgScale(vg, u, u);
-                keycap(vg, -w / 2, -h / 2, w, h, key ? 9 : 7, down, key ? down : lit(id)); // a key: while held
+                keycap(vg, -w / 2, -h / 2, w, h, key || id == SKIN_MUTE ? 9 : 7, down, key ? down : lit(id)); // a key: while held
                 nvgRestore(vg);
                 // the legend sits on the cap's top
                 float mid = c.y + (down ? 0.5f : -2.5f) * u;
                 if (key) {
-                    words(vg, Vec(c.x, c.y + d.y / 2 + 8), 10, dim, s[i].label);
+                    words(vg, Vec(c.x, mid), 8.5f, down ? rgb(FLAT_BG) : soft, s[i].label);
                 } else {
                     const char *label = s[i].label;
                     static const char *inputs[] = {"OFF", "MIC", "SYS", "APP"};
