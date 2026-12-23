@@ -193,23 +193,6 @@ keys and knobs do.</p>
 <p class="note">After installing a script with its own sound engine, <b>close Noodles and open it again</b>. Scripts that
 offer to download extra programs for the norns' own processor cannot use them on Windows.</p>
 
-<h3 id="notworking">A script does not work</h3>
-<p>First try these: close Noodles and open it again; check that <b>sc3-plugins</b> is installed; read the script's own page,
-as it may need a grid, an arc, samples or a folder of its own.</p>
-<p>Still not working? <a href="https://github.com/KalleGnOhm/noodles/issues">Report it</a> and choose
-<b>A script does not work</b>. To fix it we need:</p>
-<table>
-  <tr><th>What</th><th>Where you find it</th></tr>
-  <tr><td>The script's <b>name and link</b></td><td>The <b>;install</b> line or web page you got it from</td></tr>
-  <tr><td>Your <b>Noodles version</b></td><td>Top corner of the window</td></tr>
-  <tr><td>What the <b>screen</b> says</td><td>A screenshot or a photo</td></tr>
-  <tr><td>The <b>error text</b></td><td>Load the script, then press <b>MAIDEN</b> and copy the pane at the bottom</td></tr>
-  <tr><td>The <b>logs</b></td><td><code>norns.log</code> and <code>sclang.log</code> in <code>norns-home</code>, copied right after it failed</td></tr>
-  <tr><td>What you <b>did</b> and what you <b>expected</b></td><td>Which keys, knobs or grid; does it work on a real norns, if you have one?</td></tr>
-  <tr><td>Your <b>setup</b></td><td>Windows 10 or 11; program, plugin or Rack; grid, arc or MIDI controller</td></tr>
-</table>
-<p>Logs can show your Windows user name, so look through them first.</p>
-
 <h2 id="knobs">The 16 knobs</h2>
 <p>Press the arrow to show them. Each knob can turn one of the loaded script's parameters.</p>
 <ol>
@@ -412,7 +395,6 @@ Noodles gives the running script a stand-in that lights your on-screen one and p
   <tr><td>A script does nothing with your input</td><td>Press <b>OFF</b> until it says <b>MIC</b>, or in a DAW use <b>Noodles FX</b>.</td></tr>
   <tr><td>A new script says an engine is missing</td><td>Close Noodles and open it again. Check that <b>sc3-plugins</b> was installed (run the setup again).</td></tr>
   <tr><td>"duplicate engines" after installing</td><td>Two scripts bring the same engine. Remove the one you added last, and open Noodles again.</td></tr>
-  <tr><td>A script will not work at all</td><td>See <a href="#notworking">A script does not work</a>.</td></tr>
   <tr><td>Another error on the screen</td><td>Open <b>MAIDEN</b>: the pane at the bottom says why.</td></tr>
   <tr><td>Crackles</td><td>Give your soundcard driver and <b>SETUP</b> the same buffer; try 512. In a DAW, raise the <b>safety buffer</b>.</td></tr>
   <tr><td>Glitches in Reaper</td><td>Check that <b>Prevent anticipative FX</b> is ticked in the track's <b>Track performance options</b>.</td></tr>
