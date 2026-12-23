@@ -35,6 +35,17 @@ Put the folder in `norns-home\dust\code` inside the Noodles folder, so that you 
 
 No code wanted? The **blocks** button in maiden builds a script from blocks.
 
+## After getting a script: restart
+
+It is a good idea to **restart norns after fetching a script**, before loading it. A script with its
+own sound engine will not run until you do. Any of these works:
+
+- **HOME > SYSTEM > RESTART**: Noodles starts again by itself.
+- **HOME > SLEEP**: Noodles closes. Open it again.
+- **Close the program** and open it again.
+
+In your DAW or VCV Rack, if the screen says Noodles is not running, click it to start it.
+
 ## From a norns you own
 
 With the norns on the same network: **SETUP > Get a script from norns**.
@@ -45,7 +56,7 @@ Drop audio files on the Noodles window. They land in `norns-home\dust\audio\drop
 
 ## If a script will not load
 
-- **It has its own sound engine** (a `.sc` file): close Noodles and open it again.
+- **It has its own sound engine** (a `.sc` file): restart (see above).
 - **It says something is missing and offers to download it:** many of those downloads are made for
   the norns' own processor and do not run on Windows.
 
