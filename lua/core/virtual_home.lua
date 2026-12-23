@@ -189,6 +189,19 @@ for _, name in ipairs(PATH_FUNCTIONS) do
   end
 end
 
+-- file searches (mods are found this way): the pattern goes out real, the list of
+-- matches comes back virtual
+local glob = _norns.system_glob
+if type(glob) == 'function' then
+  _norns.system_glob = function(pattern)
+    local found, status = glob(to_real(pattern))
+    if found then
+      for i = 1, #found do found[i] = to_virtual(found[i]) end
+    end
+    return found, status
+  end
+end
+
 -- events from C that carry a file path, handled by lua functions defined later
 local PATH_EVENTS = {tape_play_file = true, tape_rec_file = true, file_chosen = true, file_dropped = true}
 setmetatable(_norns, {__newindex = function(t, k, v)
