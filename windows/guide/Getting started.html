@@ -298,6 +298,11 @@ Send the track's audio to another track and put the effects there.</p>
 <p>The computer keys work after you click the plugin. If Reaper keeps the keys, right-click the plugin in the FX list and
 pick <b>Send all keyboard input to plug-in</b>. For tempo sync set <b>PARAMETERS &gt; CLOCK &gt; source &gt; host</b>.</p>
 
+<h3>Playing your synths from a script</h3>
+<p>A script that sends MIDI, such as a sequencer, can play any synth in your DAW. In norns, set a port under
+<b>SYSTEM &gt; DEVICES &gt; MIDI</b> to <b>virtual</b> and point the script at that port. The notes, controllers and pitch
+bend come out of the plugin's MIDI output. In Reaper, put the synth below Noodles in the same track's FX list.</p>
+
 <h2 id="rack">In VCV Rack 2</h2>
 <p>Add the module (brand <b>Noodles</b>); it starts Noodles.</p>
 <div class="shot">

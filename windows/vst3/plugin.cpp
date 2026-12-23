@@ -7,6 +7,7 @@
  */
 #include "bridge_client.h"
 
+#include <bitset>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -69,6 +70,8 @@ class Verdandi : public SingleComponentEffect, public IMidiMapping {
         }
         addAudioOutput(STR16("Output"), SpeakerArr::kStereo);
         addEventInput(STR16("MIDI"), 16);
+        // what a script sends to norns' "virtual" MIDI device
+        addEventOutput(STR16("MIDI Out"), 16);
 
         auto *buffer = new StringListParameter(STR16("Safety Buffer"), kBuffer, nullptr,
                                                ParameterInfo::kIsList | ParameterInfo::kCanAutomate);
@@ -189,6 +192,7 @@ class Verdandi : public SingleComponentEffect, public IMidiMapping {
         int32 total = data.numSamples > kMaxBlock ? kMaxBlock : data.numSamples;
         bridge_.process(in[0], in[1], out[0], out[1], (size_t)total, flags, tempo, beat);
         data.outputs[0].silenceFlags = 0;
+        writeEvents(data.outputEvents);
         return kResultOk;
     }
 
@@ -327,6 +331,94 @@ class Verdandi : public SingleComponentEffect, public IMidiMapping {
         }
     }
 
+    // norns' MIDI, a stream of bytes, to the host
+    void writeEvents(IEventList *events) {
+        uint8_t bytes[256];
+        for (size_t n; (n = bridge_.midiFromNorns(bytes, sizeof(bytes))) > 0;) {
+            for (size_t i = 0; i < n; i++) {
+                parse(events, bytes[i]);
+            }
+        }
+        // Noodles closed in the middle of a note: nothing else would end it
+        if (events && held_.any() && !bridge_.connected()) {
+            for (size_t i = 0; i < held_.size(); i++) {
+                if (held_[i]) {
+                    note(events, (int)(i / 128), (int)(i % 128), 0);
+                }
+            }
+        }
+    }
+
+    void parse(IEventList *events, uint8_t b) {
+        if (b >= 0xf8) {
+            return; // clock and the like: the host has its own
+        }
+        if (b & 0x80) {
+            status_ = b < 0xf0 ? b : 0; // no system messages
+            have_ = 0;
+            return;
+        }
+        if (!status_) {
+            return;
+        }
+        data_[have_++] = b;
+        int kind = status_ & 0xf0;
+        if (have_ < (kind == 0xc0 || kind == 0xd0 ? 1 : 2)) {
+            return;
+        }
+        have_ = 0;
+        if (!events) {
+            return;
+        }
+        int ch = status_ & 15;
+        if (kind == 0x90 || kind == 0x80) {
+            note(events, ch, data_[0], kind == 0x90 ? data_[1] : 0);
+            return;
+        }
+        Event e = {};
+        if (kind == 0xa0) {
+            e.type = Event::kPolyPressureEvent;
+            e.polyPressure.channel = (int16)ch;
+            e.polyPressure.pitch = data_[0];
+            e.polyPressure.pressure = data_[1] / 127.f;
+            e.polyPressure.noteId = -1;
+        } else {
+            e.type = Event::kLegacyMIDICCOutEvent;
+            e.midiCCOut.channel = (int8)ch;
+            if (kind == 0xb0) {
+                e.midiCCOut.controlNumber = data_[0];
+                e.midiCCOut.value = (int8)data_[1];
+            } else if (kind == 0xe0) {
+                e.midiCCOut.controlNumber = kPitchBend;
+                e.midiCCOut.value = (int8)data_[0];
+                e.midiCCOut.value2 = (int8)data_[1];
+            } else {
+                e.midiCCOut.controlNumber = kind == 0xd0 ? (uint8)kAfterTouch : (uint8)kCtrlProgramChange;
+                e.midiCCOut.value = (int8)data_[0];
+            }
+        }
+        events->addEvent(e);
+    }
+
+    void note(IEventList *events, int ch, int pitch, int velocity) {
+        Event e = {};
+        if (velocity) {
+            e.type = Event::kNoteOnEvent;
+            e.noteOn.channel = (int16)ch;
+            e.noteOn.pitch = (int16)pitch;
+            e.noteOn.velocity = velocity / 127.f;
+            e.noteOn.noteId = -1;
+        } else {
+            e.type = Event::kNoteOffEvent;
+            e.noteOff.channel = (int16)ch;
+            e.noteOff.pitch = (int16)pitch;
+            e.noteOff.noteId = -1;
+        }
+        if (events->addEvent(e) == kResultOk) {
+            held_[ch * 128 + pitch] = velocity != 0;
+        }
+    }
+
     void readEvents(IEventList &events) {
         for (int32 i = 0; i < events.getEventCount(); i++) {
             Event e = {};
@@ -347,6 +439,9 @@ class Verdandi : public SingleComponentEffect, public IMidiMapping {
     }
 
     const bool instrument_;
+    uint8_t status_ = 0, data_[2] = {};
+    int have_ = 0;
+    std::bitset<16 * 128> held_;
     norns::Bridge bridge_;
     HWND window_ = NULL;
     uint32_t reported_ = 0;
