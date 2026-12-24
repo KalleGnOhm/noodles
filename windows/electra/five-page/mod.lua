@@ -196,6 +196,12 @@ local function read_list()
   for line in f:lines() do
     local a, percent = line:match("^A\t(%d)\t(%d+)$")
     if a then amount[tonumber(a)] = tonumber(percent) end
+    -- HARD: where the hardware norns has a knob's parameter (a few seconds old)
+    local vk, value = line:match("^V\t(%d+)\t([%d%.]+)$")
+    vk = tonumber(vk)
+    if vk and knob[vk] and not (moved[vk] and util.time() - moved[vk] < 4) then
+      knob[vk] = math.floor(util.clamp(tonumber(value), 0, 1) * 16383 + 0.5)
+    end
     local k, name = line:match("^N\t(%d+)\t(.*)$")
     if k then text[tonumber(k)] = name end
     local index, on = line:match("^P\t(%d+)\t(%d+)\t")

@@ -986,6 +986,11 @@ static bool knobs_handle(const SDL_Event &ev) {
     const Uint32 id = SDL_GetWindowID(the_window);
     float u, v;
     if (ev.type == names_event) {
+        static int since_poll; // every 3 s: what the hardware norns runs now (HARD)
+        if (hw_state() == HW_ON && ++since_poll >= 10) {
+            since_poll = 0;
+            run_lua("if _norns.hw_poll then _norns.hw_poll() end");
+        }
         if (follow_names()) stale = true;
         vpanes_names();
         return true;

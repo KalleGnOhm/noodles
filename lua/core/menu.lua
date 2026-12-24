@@ -402,7 +402,8 @@ local HW_LIST = [[do local o,base,g,l={norns.state.shortname or ""},0,"",0 ]]
   .. [[for i,p in ipairs(params.params) do if p.t==params.tGROUP and p.name=="CLOCK" and base==0 then base=i+p.n end end ]]
   .. [[for i,p in ipairs(params.params) do local inside=l>0 if inside then l=l-1 end ]]
   .. [[if p.t==params.tGROUP then g,l=p.name,p.n elseif i>base and (p.t==1 or p.t==2 or p.t==3 or p.t==5 or p.t==9) and params:visible(i) then ]]
-  .. [[o[#o+1]=params:get_id(i).."\t"..(inside and g or "").."\t"..p.name end end ]]
+  .. [[local v="" pcall(function() if p.t==3 or p.t==5 then v=params:get_raw(i) else local r=params:get_range(i) v=(params:get(i)-r[1])/(r[2]-r[1]) end v=string.format("%.3f",v) end) ]]
+  .. [[o[#o+1]=params:get_id(i).."\t"..(inside and g or "").."\t"..p.name.."\t"..v end end ]]
   .. [[print("NOODLESP:"..table.concat(o,"\30").."\29") end]]
 
 local function hw_file()
@@ -422,6 +423,8 @@ local function xy_load()
   xy.file, xy.ids, xy.amount = file, {}, {}
   noodles_xy = nil
   local f = file and io.open(file)
+  -- on HARD, a script with none of its own starts with what it has here
+  if not f and file and hard then f = io.open(_path.data .. "noodles_xy/" .. name .. ".txt") end
   if not f then return end
   for line in f:lines() do
     local slot, id, amount = line:match("^(%d+)\t([^\t]*)\t?(%d*)$")
@@ -494,7 +497,10 @@ local function write_hw()
   for i, p in ipairs(hw.list) do
     local knob = 0
     for k, id in pairs(hw.knobs) do
-      if id == p.id then knob, out[#out + 1] = k, table.concat({"N", k, p.name}, "\t") end
+      if id == p.id then
+        knob, out[#out + 1] = k, table.concat({"N", k, p.name}, "\t")
+        if p.value then out[#out + 1] = table.concat({"V", k, p.value}, "\t") end -- where it is
+      end
     end
     out[#out + 1] = table.concat({"P", i, knob, p.group, p.name}, "\t")
   end
@@ -502,13 +508,15 @@ local function write_hw()
 end
 
 _norns.hw_params = function(text)
+  if text == hw.text then return end -- asked every few seconds (hw_poll)
+  hw.text = text
   local records = {}
   for record in (text .. "\30"):gmatch("([^\30]*)\30") do records[#records + 1] = record end
   local script = records[1] or ""
   hw.list = {}
   for i = 2, #records do
-    local id, group, name = records[i]:match("^([^\t]*)\t([^\t]*)\t(.*)$")
-    if id then hw.list[#hw.list + 1] = {id = id, group = group, name = name} end
+    local id, group, name, value = records[i]:match("^([^\t]*)\t([^\t]*)\t([^\t]*)\t?([%d%.%-]*)$")
+    if id then hw.list[#hw.list + 1] = {id = id, group = group, name = name, value = tonumber(value)} end
   end
   if script ~= hw.script then
     hw.script, hw.knobs, hw.coarse = script, {}, {}
@@ -519,9 +527,22 @@ _norns.hw_params = function(text)
         if k then hw.knobs[tonumber(k)] = id end
       end
       f:close()
+    elseif norns.state.shortname == script then
+      -- no knobs of its own yet: the ones this script has here
+      local port = knob_port()
+      for i = 1, #params.params do
+        local id = params:get_id(i)
+        local k = id and knob_of(id, port) or 0
+        if k > 0 then hw.knobs[k] = id end
+      end
     end
   end
   write_hw()
+end
+
+-- the script there, its parameters and their values may change at any time (windows/sdl_window.cc)
+_norns.hw_poll = function()
+  if _norns.hw_on and _norns.hw_on() then _norns.hw_ask(HW_LIST) end
 end
 
 local function hw_assign(knob, index)
@@ -586,7 +607,7 @@ end
 
 -- HARD went on or off: the knobs' names and list follow
 _norns.hw_changed = function()
-  hw.coarse = {}
+  hw.coarse, hw.text = {}, nil
   _norns.knob_params()
 end
 
