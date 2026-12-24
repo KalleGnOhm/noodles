@@ -89,3 +89,12 @@ These are third-party downloads that live beside the repository:
   from `/home/we`.
 - An Electra One mk2 can be a 16 x 8 grid: the `electragrid` mod and its preset (`windows/electra`),
   offered by the installer.
+
+## 0.1.3
+- X/Y pad: three of the script's parameters each way, each with an amount set by dragging. In the program, the
+  plugin and VCV Rack (new Noodles XY module).
+- Plugin: grid, arc and X/Y pad open as windows of their own.
+- VCV module: GRID, ARC, CC and XY buttons add and remove their modules.
+- Electra One: one preset, "Noodles", with five pages: NOODLES, GRID, ARC, CC and XY. It replaces "Noodles grid".
+- What you move on the Electra moves on screen, and amounts follow both ways.
+- HARD: the knobs and X/Y pad follow what the hardware norns runs, and start with the settings you have here.

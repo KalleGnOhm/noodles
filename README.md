@@ -36,7 +36,7 @@ An unofficial port, **not made or supported by monome**, built on
 - [A script does not work: what we need](GETTING-SCRIPTS.md#a-script-does-not-work-what-we-need)
 - [Report a problem](../../issues/new/choose) (please ask here, not at monome)
 - [What was changed for Windows](windows/CHANGES.md)
-- [Credits](CREDITS.md): the people whose work this is
+- [Credits](CREDITS.md): the people whose work this is. The Windows port was built with Claude, Anthropic's AI
 
 ## Windows 11 and Windows 10
 
@@ -71,16 +71,30 @@ No hardware needed: both are on screen. Real ones work too.
 <p align="center"><img src="windows/guide/grid.png" width="600" alt="The on-screen grid"></p>
 <p align="center"><img src="windows/guide/arc.png" width="600" alt="The on-screen arc"></p>
 
+## The X/Y pad
+
+One finger moves up to six of the script's parameters, each as much as you like.
+
+<p align="center"><img src="windows/guide/xy.png" width="360" alt="The X/Y pad"></p>
+
 ## Mods
 
 Norns mods work: get them in maiden, turn them on in SYSTEM > MODS, and restart Noodles.
 
 <p align="center"><img src="windows/guide/mods.png" width="700" alt="The MODS page in Noodles"></p>
 
-## An Electra One as a grid
+## An Electra One as a control surface
 
-An Electra One mk2 can be a 16 x 8 grid, lights and pads. The installer has the mod and the
-preset: see [how to set it up](windows/electra/README.md).
+Only if you have an **Electra One mk2**: it can be Noodles' buttons, keys and knobs, a 16 x 8 grid, a four ring arc,
+16 knobs and the X/Y pad. The installer has the mod and the preset: see [how to set it up](windows/electra/README.md).
+
+<p align="center">
+  <img src="windows/guide/electra-noodles.png" width="420" alt="Electra One: NOODLES page">
+  <img src="windows/guide/electra-grid.png" width="420" alt="Electra One: GRID page">
+  <img src="windows/guide/electra-arc.png" width="420" alt="Electra One: ARC page">
+  <img src="windows/guide/electra-cc.png" width="420" alt="Electra One: CC page">
+  <img src="windows/guide/electra-xy.png" width="420" alt="Electra One: XY page">
+</p>
 
 ## In your DAW
 
@@ -99,12 +113,13 @@ pressure and CC 1-4.
 
 <p align="center"><img src="windows/guide/module.png" width="600" alt="The Noodles module"></p>
 
-With extra modules for CC, grid and arc:
+With extra modules for CC, grid, arc and the X/Y pad:
 
 <p align="center">
   <img src="windows/guide/module-cc.png" height="300" alt="CC expander">
   <img src="windows/guide/module-grid.png" height="300" alt="Grid module">
   <img src="windows/guide/module-arc.png" height="300" alt="Arc module">
+  <img src="windows/guide/module-xy.png" height="300" alt="XY module">
 </p>
 
 ---

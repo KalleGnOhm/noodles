@@ -28,12 +28,45 @@
   h3 { color: #fff; margin: 26px 0 6px; }
   .note { border-left: 3px solid #ffb04a; background: #151517; padding: 10px 14px; border-radius: 0 8px 8px 0; }
   kbd { background: #212124; border: 1px solid #3a3a40; border-bottom-width: 2px; border-radius: 4px; padding: 0 6px; font: 13px "Consolas", monospace; }
-  @media print { h2, h3 { break-after: avoid; } .shot, table, .note, li, .steps { break-inside: avoid; } body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
   .mods { display: flex; gap: 12px; align-items: flex-start; margin: 16px 0; break-inside: avoid; }
   .mods figure { margin: 0; min-width: 0; }
   .mods img { width: 100%; display: block; }
   .mods figcaption { text-align: center; margin-top: 6px; color: #fff; }
   code { background: #212124; padding: 1px 6px; border-radius: 4px; }
+  .side { display: flex; gap: 18px; align-items: flex-start; }
+  .side > .shot { flex: 0 0 290px; margin-top: 0; }
+  .side > div:last-child { flex: 1; }
+  .side table + p { margin-bottom: 0; }
+  .pages { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
+  .pages h3 { margin-top: 12px; }
+  .pages .shot { margin: 6px 0; }
+  .pages p { margin: 4px 0; }
+  @media (max-width: 620px) { .side { display: block; } .pages { grid-template-columns: 1fr; } }
+  @media print {
+    body { -webkit-print-color-adjust: exact; print-color-adjust: exact; font-size: 12.5px; line-height: 1.45; }
+    main { padding: 0 14px; }
+    h1 { font-size: 32px; }
+    h2 { margin: 22px 0 8px; font-size: 20px; }
+    h3 { margin: 14px 0 4px; }
+    p, ul, ol, table { margin-top: 7px; margin-bottom: 7px; }
+    td, th { padding: 4px 8px; }
+    #limits ~ table td, #limits ~ table th { padding: 2px 8px; }
+    #limits ~ h2 { margin-top: 14px; }
+    h2, h3 { break-after: avoid; }
+    #scripts, #knobs, #rack, #hard, #files, #limits { break-before: page; }
+    #rack ~ .shot.rackshot { max-width: 275px !important; }
+    .mods { max-width: 420px; margin: 6px auto; }
+    .steps { grid-template-columns: repeat(3, 1fr); }
+    .steps em { font-size: 20px; }
+    .shot.winshot { max-width: 340px !important; }
+    .winshot i { width: 18px; height: 18px; font: bold 10px/18px "Segoe UI", sans-serif; box-shadow: 0 0 0 2px #000a; }
+    .steps div { padding: 8px 12px; }
+    tr, .shot, .note, li, .steps, .side, .keep, .pages > div { break-inside: avoid; }
+    .shot { max-width: 540px !important; margin: 10px auto; }
+    .side > .shot { flex-basis: 250px; margin: 0; }
+    .pages .shot { margin: 6px 0; }
+    nav { margin-top: 12px; columns: 3; }
+  }
 </style>
 </head>
 <body>
@@ -46,9 +79,9 @@ can work it from the same window. An unofficial port and a work in progress, bas
 <nav>
   <a href="#how">How Noodles works</a><a href="#install">Installing, updating, removing</a><a href="#soundcard">First start: your soundcard</a>
   <a href="#start">Your first script</a><a href="#window">The window</a><a href="#norns">Finding your way in norns</a>
-  <a href="#scripts">Scripts and samples</a><a href="#knobs">The 16 knobs</a><a href="#grid">The grid</a><a href="#electra">Electra One</a><a href="#arc">The arc</a>
+  <a href="#scripts">Scripts and samples</a><a href="#knobs">The 16 knobs</a><a href="#xy">The X/Y pad</a><a href="#arc">The arc</a><a href="#grid">The grid</a>
   <a href="#keyscrow">Keys and crow</a><a href="#midi">MIDI and tempo</a><a href="#daw">In your DAW</a><a href="#rack">In VCV Rack 2</a>
-  <a href="#hard">If you have a hardware norns</a><a href="#files">Your files and backups</a><a href="#limits">What does not work</a>
+  <a href="#hard">If you have a hardware norns</a><a href="#files">Your files and backups</a><a href="#electra">Electra One (if you have one)</a><a href="#limits">What does not work</a>
   <a href="#wrong">If something is wrong</a><a href="#report">Reporting a problem</a>
 </nav>
 
@@ -120,7 +153,7 @@ press <b>SETUP</b> in the Noodles window.</p>
 before switching a microphone on.</p>
 
 <h2 id="window">The window</h2>
-<div class="shot">
+<div class="shot winshot">
   <img src="standalone.png" alt="The Noodles window with its knobs open">
   <i style="left:22.9%;top:6.5%">1</i><i style="left:7%;top:28.5%">2</i><i style="left:28%;top:28.5%">3</i>
   <i style="left:47%;top:43%">4</i><i style="left:67.7%;top:47.5%">5</i><i style="left:67.7%;top:64.5%">6</i>
@@ -136,7 +169,7 @@ before switching a microphone on.</p>
   <li><b>E2, E3</b>.</li>
   <li><b>K2, K3</b>.</li>
   <li><b>VOLUME</b> (double-click: 0 dB) and <b>MUTE</b>.</li>
-  <li>Live input (<b>OFF / MIC / SYS</b>; right-click it to choose which input), then <b>GRID, ARC, KEYS, CROW</b>: on-screen devices.</li>
+  <li>Live input (<b>OFF / MIC / SYS</b>; right-click it to choose which input), then <b>GRID, ARC, XY, KEYS, CROW</b>: on-screen devices.</li>
   <li><b>MAIDEN</b> (edit and get scripts) and <b>MANUAL</b>, both in your browser.</li>
   <li><b>HARD</b>: work a real norns on your network. The blue light means it is on.</li>
   <li><b>SETUP</b>: MIDI controller, soundcard, sample rate, buffer, and sending scripts to a norns.</li>
@@ -202,60 +235,42 @@ not run until you do. Any of these works:</p>
   <li><b>Close the program</b> and open it again.</li>
 </ul>
 <p>In your DAW or VCV Rack, if the screen says Noodles is not running, click it to start it.</p>
-<p class="note">Scripts that offer to download extra programs for the norns' own processor cannot use them on Windows.</p>
+<p class="note">If a script offers to download an extra program made for the norns, it will not run on Windows.</p>
 
 <h2 id="knobs">The 16 knobs</h2>
-<p>Press the arrow to show them. Each knob can turn one of the loaded script's parameters.</p>
-<ol>
-  <li><b>Right-click a knob.</b> The list shows the script's parameters, in the script's own groups.</li>
-  <li><b>Pick one.</b> Its name appears over the knob.</li>
-  <li><b>Drag</b> up or down to turn it. <kbd>Shift</kbd> turns finely; the mouse wheel works too.</li>
-  <li>To change it, right-click again and pick another, or <b>Remove</b>.</li>
+<p>Each knob can turn one of the loaded script's parameters. They are in the standalone window, the DAW plugin (pictured) and VCV Rack.</p>
+<div class="shot">
+  <img src="plugin.png" alt="The Noodles plugin">
+  <i style="left:91%;top:65%">1</i><i style="left:4%;top:79%">2</i><i style="left:80%;top:69%">3</i>
+</div>
+<ol class="marks">
+  <li>The <b>arrow</b> shows and hides the knobs.</li>
+  <li><b>The 16 knobs.</b> <b>Right-click</b> one and pick from the list of the script's parameters; its name appears over the knob.
+  <b>Drag</b> up or down to turn it (<kbd>Shift</kbd> turns finely; the mouse wheel works too). Right-click again to pick another, or <b>Remove</b>.
+  In your DAW you can automate them like any plugin parameter.</li>
+  <li><b>Safety buffer</b> (DAW plugin only): raise it if the sound crackles.</li>
 </ol>
-<p>An assignment is an ordinary norns parameter map, saved with the script. The knobs send <b>CC 1-16</b>, so they
-also work for scripts that listen for those CCs. They are in the standalone window, the plugin and VCV Rack.</p>
+<p>An assignment is an ordinary norns parameter map, saved with the script. The knobs send <b>CC 1-16</b>, so they also work
+for scripts that listen for those CCs.</p>
 
-<h2 id="grid">The grid</h2>
-<p>Press <b>GRID</b> and a grid opens under the Noodles window. Scripts that use a grid light it and feel your presses.</p>
-<div class="shot"><img src="grid.png" alt="The on-screen grid"></div>
-<table>
-  <tr><th>To do this</th><th>Do this</th></tr>
-  <tr><td>Press a key</td><td>Click it. Keep the button down to hold it.</td></tr>
-  <tr><td>Play several keys one after another</td><td>Drag across them.</td></tr>
-  <tr><td><b>Latch</b> a key: hold it down while you press another</td><td><b>Right-click</b> it (or <kbd>Ctrl</kbd>+click). Right-click again to let go. This is how you do "hold this and press that".</td></tr>
-  <tr><td>Change size</td><td><b>64</b>, <b>128</b> or <b>256</b> under the keys. 128 (16 x 8) suits most scripts.</td></tr>
-  <tr><td>A script draws sideways, for a grid held upright</td><td>Press <b>TURN</b> (right end of the size row) until it reads right.</td></tr>
-</table>
-<p>Some scripts only look for a grid when they start: open the grid first, or reload the script.</p>
-<h3>With a real grid</h3>
-<p>Plug a real monome grid into your PC and Noodles uses it. With <b>GRID</b> open as well, the on-screen grid
-<b>mirrors</b> it: the same lights, and a press on either one counts. Unplug it and the on-screen grid works on its own.
-If a real grid stays dark, close <b>serialosc</b> (only one program can have the grid), then check
-<b>SYSTEM &gt; DEVICES &gt; GRID</b>, port 1.</p>
+<div class="keep">
+<h2 id="xy">The X/Y pad</h2>
+<p>Press <b>XY</b>. The pad moves up to six of the script's parameters at once: three across, three up.</p>
+<div class="side">
+  <div class="shot"><img src="xy.png" alt="The X/Y pad"></div>
+  <div>
+    <table>
+      <tr><th>To do this</th><th>Do this</th></tr>
+      <tr><td>Give a slot a parameter</td><td><b>Right-click</b> a slot and choose a parameter from the list.</td></tr>
+      <tr><td>Set how much the pad moves it</td><td><b>Drag</b> on the slot, right or up for more. The bar grows from the middle: full is 100%. Double-click for 100%.</td></tr>
+      <tr><td>Move the dot</td><td>Drag on the pad. Double-click puts it back in the middle.</td></tr>
+    </table>
+    <p>At <b>100%</b> the pad covers the parameter's whole range. At <b>10%</b> it moves it within a tenth of that, around where it was. Slots and amounts are remembered for each script.</p>
+  </div>
+</div>
+</div>
 
-<h2 id="electra">An Electra One as a grid</h2>
-<p>An <b>Electra One mk2</b> can be a 16 x 8 grid for norns scripts in Noodles: the script's lights show on its screen
-and you touch the pads like grid keys. It is tested with Noodles on a mk2, not on a hardware norns.</p>
-<p>The installer option <b>Electra One grid</b> puts the preset in the <b>electra</b> folder where Noodles is
-installed, and the <b>electragrid</b> mod among your mods.</p>
-<ol>
-  <li>In the Electra One app press <b>Import project</b> and pick <b>noodles-grid.epr</b>.</li>
-  <li>Open the project, go to the <b>Lua</b> tab, and replace what is there with the text of <b>noodles-grid.lua</b>.
-      Save, and send it to the Electra.</li>
-  <li><b>Quit the Electra One app.</b> Windows lets only one program use the Electra's MIDI ports.</li>
-  <li>In Noodles go to <b>SYSTEM</b> &gt; <b>MODS</b>, select <b>electragrid</b>, turn <b>E3</b> to add it, and restart Noodles.</li>
-  <li>Load a script that uses a grid.</li>
-</ol>
-<div class="shot"><img src="mods.png" alt="The MODS page with electragrid"></div>
-<table>
-  <tr><th>Good to know</th><th></th></tr>
-  <tr><td>Other grids</td><td>The Electra takes grid slot 1. A real or on-screen grid there keeps working beside it.</td></tr>
-  <tr><td>The Electra's own menu</td><td>Tap the bottom line, <b>tap here for the menu</b>: a swipe cannot start on the pads.</td></tr>
-  <tr><td>Scripts made for an upright grid</td><td>The pads are fixed sideways, so such a script reads turned.</td></tr>
-  <tr><td>Nothing lights</td><td>Check the mod is added and the Electra One app is closed, then restart Noodles.</td></tr>
-</table>
-<p>Other norns mods work the same way: get them in maiden, add them in SYSTEM &gt; MODS, and restart.</p>
-
+<div class="keep">
 <h2 id="arc">The arc</h2>
 <p>Press <b>ARC</b> for four rings.</p>
 <div class="shot"><img src="arc.png" alt="The on-screen arc"></div>
@@ -273,6 +288,27 @@ installed, and the <b>electragrid</b> mod among your mods.</p>
 </table>
 <p>To use other knobs, <b>right-click beside the rings</b> (not on one), pick the ring, then <b>learn an endless knob</b>,
 <b>a normal knob</b> or <b>the push button</b>, and move that control. A normal knob stops at its two ends; wind it back to carry on.</p>
+</div>
+
+<div class="keep">
+<h2 id="grid">The grid</h2>
+<p>Press <b>GRID</b> and a grid opens under the Noodles window. Scripts that use a grid light it and feel your presses.</p>
+<div class="shot"><img src="grid.png" alt="The on-screen grid"></div>
+<table>
+  <tr><th>To do this</th><th>Do this</th></tr>
+  <tr><td>Press a key</td><td>Click it. Keep the button down to hold it.</td></tr>
+  <tr><td>Play several keys one after another</td><td>Drag across them.</td></tr>
+  <tr><td><b>Latch</b> a key: hold it down while you press another</td><td><b>Right-click</b> it (or <kbd>Ctrl</kbd>+click). Right-click again to let go. This is how you do "hold this and press that".</td></tr>
+  <tr><td>Change size</td><td><b>64</b>, <b>128</b> or <b>256</b> under the keys. 128 (16 x 8) suits most scripts.</td></tr>
+  <tr><td>A script draws sideways, for a grid held upright</td><td>Press <b>TURN</b> (right end of the size row) until it reads right.</td></tr>
+</table>
+<p>Some scripts only look for a grid when they start: open the grid first, or reload the script.</p>
+<h3>With a real grid</h3>
+<p>Plug a real monome grid into your PC and Noodles uses it. With <b>GRID</b> open as well, the on-screen grid
+<b>mirrors</b> it: the same lights, and a press on either one counts. Unplug it and the on-screen grid works on its own.
+If a real grid stays dark, close <b>serialosc</b> (only one program can have the grid), then check
+<b>SYSTEM &gt; DEVICES &gt; GRID</b>, port 1.</p>
+</div>
 
 <h2 id="keyscrow">Keys and crow</h2>
 <h3>KEYS</h3>
@@ -308,16 +344,9 @@ play synths inside your DAW or VCV Rack, use Noodles there: see below.</p>
   <li class="note"><b>Your DAW project saves the 16 knobs and the safety buffer, not the script.</b> Save a <b>PSET</b> for
   your settings, and load the script again if you changed it since.</li>
   <li>norns plays live, so record the track (or print it) to keep what you made.</li>
+  <li>The knobs and the <b>safety buffer</b> are shown under <a href="#knobs">The 16 knobs</a>.</li>
 </ul>
-<div class="shot">
-  <img src="plugin.png" alt="The Noodles plugin">
-  <i style="left:91%;top:65%">1</i><i style="left:4%;top:79%">2</i><i style="left:80%;top:69%">3</i>
-</div>
-<ol class="marks">
-  <li>The <b>arrow</b> shows and hides the knobs.</li>
-  <li><b>The 16 knobs</b>: right-click to assign, as above. Automate them in your DAW like any plugin parameter.</li>
-  <li><b>Safety buffer</b>: raise it if the sound crackles.</li>
-</ol>
+<p><b>GRID, ARC</b> and <b>XY</b> open as windows of their own above your DAW, all at once if you like.</p>
 <p class="note"><b>In Reaper you do not have to do anything:</b> the plugin ticks <b>Prevent anticipative FX</b> on its track by itself.
 Reaper otherwise works ahead, which norns cannot, and the sound glitches. Only if you still hear that: right-click the
 track, open <b>Track performance options</b> and check that it is ticked. A bigger buffer does not help.</p>
@@ -333,7 +362,7 @@ bend come out of the plugin's MIDI output. In Reaper, put the synth below Noodle
 
 <h2 id="rack">In VCV Rack 2</h2>
 <p>Add the module (brand <b>Noodles</b>); it starts Noodles.</p>
-<div class="shot">
+<div class="shot rackshot">
   <img src="module.png" alt="The Noodles module">
   <i style="left:2%;top:69%">1</i><i style="left:2%;top:85.5%">2</i>
 </div>
@@ -345,17 +374,19 @@ bend come out of the plugin's MIDI output. In Reaper, put the synth below Noodle
 <p>To use a MOD input, patch one cable at a time and press LEARN in <b>PARAMETERS &gt; MAP</b>.
 The computer keys work while the mouse is over the module. The module has the <b>HARD</b> button in its top row too.</p>
 <h3>Extra modules</h3>
-<p>Right-click the Noodles module to add them:</p>
+<p>Press <b>GRID, ARC, CC</b> or <b>XY</b> on the Noodles module: that module appears to its right, and another press removes it.</p>
 <div class="mods">
   <figure style="flex:240"><img src="module-cc.png" alt="The Noodles CC expander"><figcaption>CC expander</figcaption></figure>
   <figure style="flex:840"><img src="module-grid.png" alt="The Noodles Grid module"><figcaption>Grid</figcaption></figure>
   <figure style="flex:240"><img src="module-arc.png" alt="The Noodles Arc module"><figcaption>Arc</figcaption></figure>
+  <figure style="flex:360"><img src="module-xy.png" alt="The Noodles XY module"><figcaption>XY</figcaption></figure>
 </div>
 <table>
   <tr><th>Module</th><th>What it does</th></tr>
   <tr><td><b>CC expander (16 knobs)</b></td><td>Keep it beside the Noodles module. Right-click a knob for <b>Script parameter</b>. <kbd>Ctrl</kbd>+drag turns finely.</td></tr>
   <tr><td><b>Grid (16 x 8)</b></td><td>The grid as a Rack module. <kbd>Shift</kbd>+click holds a key down.</td></tr>
   <tr><td><b>Arc (4 knobs)</b></td><td>The arc as a Rack module. Its knobs can be mapped with Rack's <b>MIDI-Map</b>. <kbd>Shift</kbd> turns finely.</td></tr>
+  <tr><td><b>XY</b></td><td>The X/Y pad as a module. <b>X IN, Y IN</b> move the dot with voltage, <b>X OUT, Y OUT</b> give its position (0-10 V).</td></tr>
 </table>
 <p>Only one plugin or Noodles module can have Noodles at a time. Rack saves your patch and the module's MIDI settings;
 save a <b>PSET</b> for the script's own.</p>
@@ -378,6 +409,7 @@ but that has not been tried: please <a href="#report">tell us</a> how it goes.</
   <tr><td>The 16 knobs</td><td>Turn its script's parameters.</td></tr>
   <tr><td>GRID</td><td>Plays its script's grid.</td></tr>
   <tr><td>ARC</td><td>Turns its script's arc, also from your MIDI controller.</td></tr>
+  <tr><td>XY</td><td>Moves its script's parameters, with the amounts.</td></tr>
   <tr><td>KEYS, your MIDI controller, your DAW's notes</td><td>Play its script, as MIDI device 1.</td></tr>
 </table>
 <p>The <b>sound stays on the norns</b>: listen at its outputs, or record them into your DAW through your soundcard.
@@ -387,9 +419,8 @@ Over Wi-Fi there is a small delay: fine for sweeps, fades and patterns, not for 
 <p>With HARD on, right-click a knob and the list is the <b>hardware script's</b>. Your DAW can then automate your norns.</p>
 <ul>
   <li>All 16 knobs belong to the hardware while HARD is on; one with no parameter does nothing.</li>
-  <li>Assignments are remembered for each script, on your PC.</li>
-  <li>The first turn can jump, because a knob does not know the parameter's current value.</li>
-  <li>After loading another script on the norns, right-click any knob once to refresh.</li>
+  <li>Assignments are remembered for each script, on your PC. A script starts with the knob and X/Y settings it has in Noodles.</li>
+  <li>Noodles looks every few seconds at what the norns is running, so a script loaded there is picked up by itself.</li>
 </ul>
 
 <h3>Grid and arc on the hardware</h3>
@@ -421,10 +452,69 @@ Noodles gives the running script a stand-in that lights your on-screen one and p
 </table>
 <p><b>Backup:</b> close Noodles and copy the <code>dust</code> folder somewhere safe.</p>
 
+<h2 id="electra">Electra One</h2>
+<p class="note"><b>This part is only for you if you own an Electra One mk2.</b> Noodles needs no Electra: skip it otherwise.
+It is tested on a mk2 only.</p>
+<p>An Electra One mk2 can be a control surface for Noodles, with five pages. The bar along the bottom changes page, and
+<b>Electra One Main Menu</b> opens the Electra's own menu.</p>
+
+<h3>Setting it up</h3>
+<p>The installer option <b>Electra One</b> puts the preset in the <b>electra</b> folder where Noodles is installed, and
+the <b>electragrid</b> mod among your mods.</p>
+<ol>
+  <li>In the Electra One app press <b>Import project</b> and pick <b>noodles.epr</b>.</li>
+  <li>Open the project, go to the <b>Lua</b> tab, and replace what is there with the text of <b>noodles.lua</b>.
+      Save, and send it to the Electra.</li>
+  <li><b>Quit the Electra One app.</b> Windows lets only one program use the Electra's MIDI ports.</li>
+  <li>In Noodles go to <b>SYSTEM</b> &gt; <b>MODS</b>, select <b>electragrid</b>, turn <b>E3</b> to add it, and restart Noodles.</li>
+</ol>
+
+<p>Start Noodles <b>before</b> other programs that use the Electra, so it gets the ports. Coming from 0.1.2: import the
+new preset, the old "Noodles grid" one goes with the old mod.</p>
+
+<div class="pages">
+<div>
+<h3>NOODLES</h3>
+<div class="shot"><img src="electra-noodles.png" alt="The NOODLES page"></div>
+<p>The buttons along the top of Noodles, E1-E3, K1-K3, volume and mute. The Electra's encoders turn E1-E3 and the volume.</p>
+</div>
+<div>
+<h3>GRID</h3>
+<div class="shot"><img src="electra-grid.png" alt="The GRID page"></div>
+<p>A 16 x 8 grid: the script's lights show on the screen, and you touch the pads like grid keys. It takes grid slot 1; a
+real or on-screen grid there keeps working beside it. A script made for an upright grid reads turned.</p>
+</div>
+<div>
+<h3>ARC</h3>
+<div class="shot"><img src="electra-arc.png" alt="The ARC page"></div>
+<p>Four rings, turned with the encoders. <b>1, 1/2, 1/4</b> under each sets how far the ring goes for a turn of the knob.</p>
+</div>
+<div>
+<h3>CC</h3>
+<div class="shot"><img src="electra-cc.png" alt="The CC page"></div>
+<p>Noodles' 16 knobs. Drag any of them with a finger, or use the encoders on the two marked rows: touch a row further
+down to move them there.</p>
+</div>
+<div>
+<h3>XY</h3>
+<div class="shot"><img src="electra-xy.png" alt="The XY page"></div>
+<p>The <a href="#xy">X/Y pad</a>. Drag a finger on the pad, or turn the X and Y encoders. Slide along a slot to set how much
+the pad moves it. The parameters are picked in Noodles.</p>
+</div>
+</div>
+<p>The names and positions on the pictures are examples: yours come from the script. What you move on the Electra moves
+in Noodles, the plugin and Rack, and it all works with <a href="#hard">HARD</a> too.</p>
+<table>
+  <tr><th>If</th><th>Try</th></tr>
+  <tr><td>Nothing lights or nothing has a name</td><td>Check the mod is added and the Electra One app is closed, then restart Noodles.</td></tr>
+  <tr><td>The Electra is silent</td><td>Another program took its ports: close it, and start Noodles first.</td></tr>
+</table>
+<p>Other norns mods work the same way: get them in maiden, add them in SYSTEM &gt; MODS, and restart.</p>
+
 <h2 id="limits">What does not work</h2>
 <ul>
   <li>A real <b>crow</b>, serial devices and gamepads. The on-screen crow works for scripts, without real voltages.</li>
-  <li>Programs a script downloads that are built for the norns' own processor.</li>
+  <li>A few scripts download a small extra program made for the norns' own hardware. Windows cannot run it, so whatever needs it in that script does not work.</li>
   <li><b>SYS</b> cannot pick up programs that play through ASIO.</li>
   <li><b>SYS</b> needs Windows 11.</li>
   <li>This is a young, unofficial port: some scripts will behave differently than on a norns.</li>

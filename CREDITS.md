@@ -2,6 +2,11 @@
 
 Noodles is mostly other people's work. Thank you to all of them.
 
+## The Windows port
+
+Made by the Noodles author together with **Claude** (Anthropic's AI, through Claude Code), which wrote much of the
+Windows code, the Electra One preset and the manual, with the author directing and testing on real hardware.
+
 ## norns
 
 [norns](https://github.com/monome/norns) is by [monome](https://monome.org): Brian Crabtree, Ezra
