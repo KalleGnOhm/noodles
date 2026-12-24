@@ -537,6 +537,15 @@ local function wire()
   wire_arc()
   announce()
   watch()
+
+  -- clearing a script frees every metro, ours with them. make it anew right after, or
+  -- with no script loaded (HARD, mostly) the Electra would not hear anything more
+  local free_all = metro.free_all
+  metro.free_all = function(...)
+    free_all(...)
+    watcher = nil
+    watch()
+  end
 end
 
 mod.hook.register("system_post_startup", "electragrid", wire)
