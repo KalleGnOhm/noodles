@@ -724,6 +724,10 @@ void w_init(void) {
         sdl_bridge_show_control(110, (int)luaL_checkinteger(l, 1) - 1, (int)luaL_checkinteger(l, 2));
         return 0;
     });
+    lua_register_norns("window_arc_follow", [](lua_State *) -> int {
+        sdl_bridge_arc_follow();
+        return 0;
+    });
     lua_register_norns("window_arc_dot", [](lua_State *l) -> int {
         lua_pushnumber(l, sdl_bridge_arc_dot((int)luaL_checkinteger(l, 1) - 1));
         return 1;

@@ -140,7 +140,9 @@ const double ARC_TICKS_PER_TURN = 1024, ARC_DRAG_TICKS = 2, ARC_WHEEL_TICKS = 2;
 
 vgrid_device_t *arc;
 varc_geom_t arc_geom;
-double arc_turns[VARC_RINGS], arc_ends[VARC_RINGS], arc_acc[VARC_RINGS], arc_last;
+double arc_turns[VARC_RINGS], arc_acc[VARC_RINGS], arc_last;
+sn_arc_dot_t arc_dots[VARC_RINGS];
+uint32_t arc_pad_at; // when the X/Y pad or a CC knob last moved
 int arc_pushed, arc_drag = -1;
 bool arc_rack; // the Rack module wants the arc
 bool arc_plugin; // the DAW plugin's window does
@@ -156,7 +158,7 @@ void arc_redraw(void) {
         intensity = 15;
     }
     static_assert(sizeof ring == 256, "the module expects 4 x 64");
-    for (int n = 0; n < VARC_RINGS; n++) sn_arc_follow(&arc_turns[n], &arc_ends[n], ring[n]);
+    for (int n = 0; n < VARC_RINGS; n++) sn_arc_follow(&arc_dots[n], &arc_turns[n], ring[n], SDL_GetTicks(), arc_pad_at);
     remote_arc(&ring[0][0], intensity, arc_turns);
     cairo_t *cr = pane_begin(&arc_pane);
     if (!cr) return;
@@ -182,6 +184,7 @@ void arc_turn(int n, double ticks) {
         if (hw_state() == HW_ON) hw_arc_turn(n, t);
         else vgrid_enc(arc, n, t);
         arc_turns[n] += t / ARC_TICKS_PER_TURN;
+        arc_dots[n].turned = SDL_GetTicks();
         arc_redraw();
     }
 }
@@ -811,6 +814,10 @@ void vpanes_arc_plugin(void) {
 
 void vpanes_arc_turn(int ring, int ticks) {
     if (arc && ring >= 0 && ring < VARC_RINGS) arc_turn(ring, ticks);
+}
+
+void vpanes_arc_follow(void) {
+    arc_pad_at = SDL_GetTicks();
 }
 
 double vpanes_arc_dot(int ring) {

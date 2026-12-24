@@ -36,6 +36,8 @@ extern void sdl_bridge_show_control(int kind, int n, int value);
 extern void sdl_bridge_remote(int kind, int n, int value);
 // where the on-screen arc's knob has its dot, in turns
 extern double sdl_bridge_arc_dot(int ring);
+// the X/Y pad or a CC knob is moving: the arc's dots may follow its lights
+extern void sdl_bridge_arc_follow(void);
 #endif
 
 // any thread, does not block: open or close a virtual device window

@@ -642,6 +642,7 @@ end
 
 -- a knob in Noodles' own window (v: 0-16383): the MIDI the plugin's sends, coarse first
 _norns.window_knob = function(knob, v)
+  if _norns.window_arc_follow then _norns.window_arc_follow() end
   for id, d in pairs(midi.devices) do
     if d.name == "virtual" then
       local status = 175 + knob_channel
@@ -781,6 +782,7 @@ end
 
 -- the pad moved (0-1; nil: that way did not)
 _norns.xy = function(x, y)
+  if _norns.window_arc_follow then _norns.window_arc_follow() end
   xy_load()
   local hard = _norns.hw_on and _norns.hw_on()
   for slot = 1, 6 do

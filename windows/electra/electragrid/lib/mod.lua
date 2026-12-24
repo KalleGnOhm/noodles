@@ -62,6 +62,10 @@ for k = 1, 16 do knob[k] = 0 end
 
 local dot, dot_sent = { 0, 0, 0, 0 }, {}   -- where each arc knob's dot is, in turns
 local dot_end = { -1, -1, -1, -1 }         -- where its ring's lights pointed
+local turned_at, wandered_at = {}, {}      -- the last turn; lights moving by themselves
+local pad_at                               -- the last move of the X/Y pad or a CC knob
+
+local function lately(at, seconds) return at and util.time() - at < seconds end
 local fresh = true                         -- the Electra may still show the last session
 
 local function forget()
@@ -278,6 +282,7 @@ local function amount_moved(slot, percent)
 end
 
 local function turn_knob(k, steps)
+  pad_at = util.time()
   follow(k)
   knob[k] = math.floor(util.clamp(knob[k] + steps * 128, 0, 16383))
   moved[k] = util.time()
@@ -287,6 +292,7 @@ local function turn_knob(k, steps)
 end
 
 local function move_xy(axis, v)
+  pad_at = util.time()
   at[axis] = util.clamp(v, 0, 1)
   if _norns.window_remote then _norns.window_remote(18, 16 + axis, math.floor(at[axis] * 16383 + 0.5)) end
   if _norns.xy then
@@ -316,12 +322,18 @@ end
 
 local function send_dots(out)
   for n = 1, 4 do
-    local e = lit_end(n)
-    if e >= 0 and e ~= dot_end[n] then dot[n] = e end
+    -- the lights move the dot only while the pad or a CC knob does, and never a ring
+    -- whose lights wander by themselves (sn_arc_follow in remote_protocol.h)
+    local e, turning = lit_end(n), lately(turned_at[n], 0.6)
+    if e ~= dot_end[n] and not turning then
+      if not lately(pad_at, 0.6) then wandered_at[n] = util.time()
+      elseif e >= 0 and not lately(wandered_at[n], 1.5) then dot[n] = e end
+    end
     dot_end[n] = e
     if _norns.window_arc_dot and on_screen_arc() then dot[n] = _norns.window_arc_dot(n) end
     local v = math.floor(dot[n] % 1 * 128 + 0.5) % 128
-    if v ~= dot_sent[n] then
+    -- not to a knob being turned: the Electra is ahead of what it would hear
+    if v ~= dot_sent[n] and not turning then
       dot_sent[n] = v
       out:send({ 0xBD, 10 + n, v })
     end
@@ -416,6 +428,7 @@ end
 -- with the on-screen arc open, turn its knob: the knob moves and the script hears
 -- it as the arc's own turn. without it, tell the script directly
 local function turn(n, ticks)
+  turned_at[n], dot_sent[n] = util.time(), nil
   if _norns.window_arc_turn and on_screen_arc() then
     _norns.window_arc_turn(n, ticks)
   else
@@ -579,6 +592,7 @@ local function wire()
   local pad = _norns.xy
   if pad then
     _norns.xy = function(x, y)
+      pad_at = util.time()
       if x then at[1] = x end
       if y then at[2] = y end
       return pad(x, y)

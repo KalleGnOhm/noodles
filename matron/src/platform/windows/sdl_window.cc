@@ -774,6 +774,10 @@ static void remote_control(int kind, int n, int value) {
     }
 }
 
+void sdl_bridge_arc_follow(void) {
+    vpanes_arc_follow();
+}
+
 double sdl_bridge_arc_dot(int ring) {
     return vpanes_arc_dot(ring);
 }

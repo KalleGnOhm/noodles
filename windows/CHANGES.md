@@ -90,11 +90,15 @@ These are third-party downloads that live beside the repository:
 - An Electra One mk2 can be a 16 x 8 grid: the `electragrid` mod and its preset (`windows/electra`),
   offered by the installer.
 
+## 0.1.4
+- The dots on the arc knobs no longer jump while you turn them, or wander on a ring whose lights move by themselves.
+  They follow the lights while the X/Y pad or a CC knob moves.
+
 ## 0.1.3
 - Electra One: touch the middle of a knob on the ARC page to push it.
 - The dot on an on-screen arc knob is the same in the program, the plugin and Rack. It moves when you turn
   the ring from any of them, the Electra One or a MIDI controller, and follows the ring's lights when the X/Y pad
-  or something else moves the same parameter.
+  or a CC knob moves the same parameter.
 - X/Y pad: three of the script's parameters each way, each with an amount set by dragging. In the program, the
   plugin and VCV Rack (new Noodles XY module).
 - Plugin: grid, arc and X/Y pad open as windows of their own.

@@ -53,12 +53,23 @@ static inline double sn_arc_end(const uint8_t *ring) {
     return ends == 1 ? at / 64.0 : -1;
 }
 
-// Noodles keeps the dot of each on-screen knob: turning it moves it (dot += ticks), and when the lights
-// come to point somewhere else, as after the X/Y pad moved the same parameter, it goes there
-static inline void sn_arc_follow(double *dot, double *seen, const uint8_t *ring) {
+// Noodles keeps the dot of each on-screen knob. turning moves it (dot += ticks). the lights
+// only move it while the X/Y pad or a CC knob is being moved: a script may also draw things
+// that wander by themselves (a playhead), and the dot of a knob being turned must not jump
+typedef struct {
+    double seen;              // where the lights pointed
+    uint32_t turned, wandered; // ms: the last turn; the lights moving with nothing touched
+} sn_arc_dot_t;
+
+static inline void sn_arc_follow(sn_arc_dot_t *d, double *dot, const uint8_t *ring, uint32_t now,
+                                 uint32_t pad) {
     const double end = sn_arc_end(ring);
-    if (end >= 0 && end != *seen) *dot = end;
-    *seen = end;
+    const int turning = d->turned && now - d->turned < 600, moving = pad && now - pad < 600;
+    if (end != d->seen && !turning) {
+        if (!moving) d->wandered = now;
+        else if (end >= 0 && !(d->wandered && now - d->wandered < 1500)) *dot = end;
+    }
+    d->seen = end;
 }
 
 // what a mod's controller (the Electra One) has moved, for the knobs and X/Y pads of
