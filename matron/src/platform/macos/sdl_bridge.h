@@ -34,6 +34,8 @@ extern void sdl_bridge_show_control(int kind, int n, int value);
 #ifdef _WIN32
 // kind 1 = key, 2 = enc, 3 = a button of the window (device_skin.h)
 extern void sdl_bridge_remote(int kind, int n, int value);
+// where the on-screen arc's knob has its dot, in turns
+extern double sdl_bridge_arc_dot(int ring);
 #endif
 
 // any thread, does not block: open or close a virtual device window

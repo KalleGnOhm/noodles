@@ -37,7 +37,29 @@ typedef struct {
     int32_t plugged;             // 0: no arc is plugged in
     int32_t intensity;           // 0-15
     uint8_t level[4][64];        // [ring][led], 0-15, led 0 at the top, clockwise
+    float turn[4];               // where each knob's dot is, in turns: the same in every view
 } sn_arc_t;
+
+// where a ring's lights point, in turns from the top: the clockwise end of the brightest
+// run of lights. -1: nowhere in particular (dark, all alike, or several runs)
+static inline double sn_arc_end(const uint8_t *ring) {
+    int most = 0, ends = 0, at = 0;
+    for (int i = 0; i < 64; i++) {
+        if (ring[i] > most) most = ring[i];
+    }
+    for (int i = 0; most && i < 64; i++) {
+        if (ring[i] == most && ring[(i + 1) % 64] != most) ends++, at = i;
+    }
+    return ends == 1 ? at / 64.0 : -1;
+}
+
+// Noodles keeps the dot of each on-screen knob: turning it moves it (dot += ticks), and when the lights
+// come to point somewhere else, as after the X/Y pad moved the same parameter, it goes there
+static inline void sn_arc_follow(double *dot, double *seen, const uint8_t *ring) {
+    const double end = sn_arc_end(ring);
+    if (end >= 0 && end != *seen) *dot = end;
+    *seen = end;
+}
 
 // what a mod's controller (the Electra One) has moved, for the knobs and X/Y pads of
 // Noodles, the plugin and Rack to go along. 0-15: CC knobs 1-16, 16 X, 17 Y (values 0-16383), 18-23 the

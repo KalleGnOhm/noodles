@@ -18,7 +18,6 @@ static inline float arcY(int n) { return 23.f + n * 27.f; }
 
 struct NoodlesArc : rack::engine::Module {
     float last[4], rest[4] = {}; // where a parameter was; ticks not yet a whole one
-    float mapped[4] = {};        // turns made through the parameters, for drawing
     rack::dsp::ClockDivider often;
 
     NoodlesArc() {
@@ -45,7 +44,6 @@ struct NoodlesArc : rack::engine::Module {
                 const int t = (int)rest[n];
                 if (t) {
                     rest[n] -= t;
-                    mapped[n] += t / 1024.f;
                     view_send(SN_ARC_ENC, n, t);
                 }
             }
@@ -58,7 +56,7 @@ struct ArcKnob : rack::app::ParamWidget {
     int ring = 0;
     const sn_arc_t *leds = NULL;
     const bool *live = NULL;
-    float turns = 0, rest = 0; // the drawn angle; ticks not yet a whole one
+    float rest = 0; // ticks not yet a whole one
     bool turning = false, pushed = false, latched = false;
 
     float mm(float v) const { return rack::mm2px(rack::math::Vec(v, 0)).x; }
@@ -69,7 +67,6 @@ struct ArcKnob : rack::app::ParamWidget {
         const int t = (int)rest;
         if (!t) return;
         rest -= t;
-        turns += t / 1024.f;
         view_send(SN_ARC_ENC, ring, t);
     }
 
@@ -140,7 +137,7 @@ struct ArcKnob : rack::app::ParamWidget {
         for (int i = 0; i < 64; i++) circle(args.vg, around(i / 64.f, ARC_RING), mm(0.48f), nvgRGB(0x29, 0x29, 0x2e));
         circle(args.vg, middle(), mm(ARC_KNOB), nvgRGB(0x26, 0x27, 0x2b));
         circle(args.vg, middle(), mm(ARC_CAP), nvgRGB(0x33, 0x35, 0x3a));
-        circle(args.vg, around(turns + (module ? static_cast<NoodlesArc *>(module)->mapped[ring] : 0.f), (ARC_KNOB + ARC_CAP) / 2), mm(0.8f), nvgRGB(0xff, 0xb0, 0x4a));
+        circle(args.vg, around(leds ? leds->turn[ring] : 0.f, (ARC_KNOB + ARC_CAP) / 2), mm(0.8f), nvgRGB(0xff, 0xb0, 0x4a));
         ParamWidget::draw(args); // MIDI-MAP's mark on a mapped knob
     }
 

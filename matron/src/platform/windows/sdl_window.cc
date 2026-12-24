@@ -774,6 +774,10 @@ static void remote_control(int kind, int n, int value) {
     }
 }
 
+double sdl_bridge_arc_dot(int ring) {
+    return vpanes_arc_dot(ring);
+}
+
 // _norns.window_remote: a controller run by a mod presses and turns as the plugin's window does
 void sdl_bridge_remote(int kind, int n, int value) {
     remote_control(kind, n, value);

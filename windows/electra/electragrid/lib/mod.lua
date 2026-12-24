@@ -14,13 +14,18 @@
 --
 -- arc (slot 1): channel 15 is rings 1 and 2, channel 14 rings 3 and 4, note = 64
 -- for the second ring of the pair + LED, velocity = level * 8. its knobs come
--- back as CC 21-24 on channel 15, value 64 + steps.
+-- back as CC 21-24 on channel 15, value 64 + steps, and their push buttons as CC
+-- 25-28, 127 down and 0 up.
 --
 -- the CC and XY pages, channel 13: from the Electra CC 1-16 turn Noodles' knobs and
 -- 17-18 turn X and Y (value 64 + steps), 20-21 put X and Y (0-127). to it, CC 1-16
 -- say where the knobs are and 17-18 X and Y. channel 12 spells their names: 1-16 the
 -- knobs, 17-22 the X/Y slots. the parameters are picked in Noodles. CC 31-36 both ways
 -- is how much the pad moves each slot's parameter, 0-100
+--
+-- where the dot of each arc knob is: channel 14, CC 11-14, 0-127 for one turn. it is
+-- Noodles' own while the on-screen arc is there, so the Electra, the window, the
+-- plugin and Rack agree
 --
 -- ring names: channel 14, CC number = ring 1-4, spelled like the pad names. they
 -- come from the script's electraarc_names(), returning four names, or from the
@@ -55,7 +60,12 @@ local told, told_text = {}, {}
 local amount, told_amount = {}, {}
 for k = 1, 16 do knob[k] = 0 end
 
+local dot, dot_sent = { 0, 0, 0, 0 }, {}   -- where each arc knob's dot is, in turns
+local dot_end = { -1, -1, -1, -1 }         -- where its ring's lights pointed
+local fresh = true                         -- the Electra may still show the last session
+
 local function forget()
+  for n = 1, 4 do dot_sent[n] = nil end
   for i = 1, 22 do told[i], told_text[i] = nil, nil end
   for i = 1, 6 do told_amount[i] = nil end
   for i = 0, PADS - 1 do
@@ -69,7 +79,6 @@ end
 
 clear()
 forget()
-for i = 0, RINGS - 1 do ring_sent[i] = 0 end
 
 -- the Electra's second USB port: editors and DAWs tend to hold the first
 local function output()
@@ -285,10 +294,45 @@ local function move_xy(axis, v)
   end
 end
 
+-- with the on-screen arc open, the arc's turns go through it (see turn below)
+local function on_screen_arc()
+  local device = arc.vports[1].device
+  return device and device.name:find("monome arc virtual", 1, true)
+end
+
+-- as sn_arc_end in remote_protocol.h: the clockwise end of the brightest run of
+-- lights, in turns from the top. -1: dark, all alike, or several runs
+local function lit_end(n)
+  local base, most, ends, at_led = (n - 1) * 64, 0, 0, 0
+  for i = 0, 63 do most = math.max(most, ring[base + i]) end
+  if most == 0 then return -1 end
+  for i = 0, 63 do
+    if ring[base + i] == most and ring[base + (i + 1) % 64] ~= most then
+      ends, at_led = ends + 1, i
+    end
+  end
+  return ends == 1 and at_led / 64 or -1
+end
+
+local function send_dots(out)
+  for n = 1, 4 do
+    local e = lit_end(n)
+    if e >= 0 and e ~= dot_end[n] then dot[n] = e end
+    dot_end[n] = e
+    if _norns.window_arc_dot and on_screen_arc() then dot[n] = _norns.window_arc_dot(n) end
+    local v = math.floor(dot[n] % 1 * 128 + 0.5) % 128
+    if v ~= dot_sent[n] then
+      dot_sent[n] = v
+      out:send({ 0xBD, 10 + n, v })
+    end
+  end
+end
+
 -- the values change from the menu, the script and other controllers too: looked at ten
 -- times a second. a script's end frees every metro (after the hook below, which forgets
 -- ours: freeing it again later could take one the next script has), so it is made anew
 local watcher, ticks = nil, 0
+local flush
 local function watch()
   if watcher then return end
   watcher = metro.init(function()
@@ -296,12 +340,17 @@ local function watch()
     if not out then return end
     if ticks % 5 == 0 then read_list() end
     ticks = ticks + 1
+    if fresh then -- clear what the Electra kept from last time
+      fresh = false
+      flush()
+    end
     send_knobs(out)
+    send_dots(out)
   end, 0.1)
   if watcher then watcher:start() end
 end
 
-local function flush()
+function flush()
   local out = output()
   if not out then return end
   send_names(out)
@@ -319,6 +368,7 @@ local function flush()
       out:send({ i < 128 and 0x9E or 0x9D, i % 128, ring[i] * 8 })
     end
   end
+  send_dots(out)
 end
 
 local function set(x, y, val, rel)
@@ -366,12 +416,22 @@ end
 -- with the on-screen arc open, turn its knob: the knob moves and the script hears
 -- it as the arc's own turn. without it, tell the script directly
 local function turn(n, ticks)
-  local device = arc.vports[1].device
-  if _norns.window_arc_turn and device and device.name:find("monome arc virtual", 1, true) then
+  if _norns.window_arc_turn and on_screen_arc() then
     _norns.window_arc_turn(n, ticks)
   else
+    dot[n] = (dot[n] + ticks / 1024) % 1
     local key = arc.vports[1].delta
     if key then key(n, ticks) end
+  end
+end
+
+-- a knob's push button, as turn does its turns
+local function push(n, z)
+  if _norns.window_arc_push and on_screen_arc() then
+    _norns.window_arc_push(n, z)
+  else
+    local key = arc.vports[1].key
+    if key then key(n, z) end
   end
 end
 
@@ -486,6 +546,10 @@ local function wire()
       end
       if status == 0xBE and data[2] >= 21 and data[2] <= 24 then
         turn(data[2] - 20, data[3] - 64)
+        return
+      end
+      if status == 0xBE and data[2] >= 25 and data[2] <= 28 then
+        push(data[2] - 24, data[3] > 0 and 1 or 0)
         return
       end
       if status == 0xBC then

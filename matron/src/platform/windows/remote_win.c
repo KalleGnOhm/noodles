@@ -95,11 +95,12 @@ void remote_follow(int i, int value) {
     follow->seq[i]++;
 }
 
-void remote_arc(const unsigned char *level, int intensity) {
+void remote_arc(const unsigned char *level, int intensity, const double *turns) {
     if (!arc) return;
     arc->plugged = level != NULL;
     arc->intensity = intensity;
     if (level) memcpy(arc->level, level, sizeof(arc->level));
     else memset(arc->level, 0, sizeof(arc->level));
+    for (int n = 0; turns && n < 4; n++) arc->turn[n] = (float)turns[n];
     arc->frame++;
 }

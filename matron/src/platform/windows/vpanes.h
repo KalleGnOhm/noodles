@@ -27,6 +27,7 @@ void vpanes_arc_rack(bool wanted);
 // the plugin's window shows the arc: it stays in until Noodles quits
 void vpanes_arc_plugin(void);
 void vpanes_arc_turn(int ring, int ticks);
+double vpanes_arc_dot(int ring); // where that knob's dot is, in turns (any thread)
 void vpanes_arc_push(int ring, bool down);
 // HARD went on or off; and the hardware's arc lit something (any thread)
 void vpanes_hw(void);

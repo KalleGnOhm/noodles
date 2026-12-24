@@ -227,6 +227,7 @@ class Panels {
         uint8_t ring[VARC_RINGS][VARC_LEDS] = {};
         int intensity = 15;
         with<sn_arc_t>(SN_ARC_NAME, [&](const sn_arc_t *a) {
+            for (int n = 0; n < VARC_RINGS; n++) turns_[n] = a->turn[n]; // as in Noodles
             if (!a->plugged) return;
             intensity = a->intensity;
             memcpy(ring, a->level, sizeof(ring));
@@ -329,7 +330,6 @@ class Panels {
         if (turn_ < 0 || !ticks) return;
         acc_ -= ticks;
         send(SN_ARC_ENC, turn_, ticks);
-        turns_[turn_] += ticks / 1024.0;
         dirty_ = true;
     }
 

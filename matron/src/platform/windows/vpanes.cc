@@ -35,6 +35,7 @@
 #include "skin_theme.h"
 #include "../../../../windows/vst3/drop_sample.h"
 #include "../../../../windows/vst3/knob_menu.h"
+#include "../../../../windows/vst3/remote_protocol.h"
 
 namespace {
 
@@ -139,7 +140,7 @@ const double ARC_TICKS_PER_TURN = 1024, ARC_DRAG_TICKS = 2, ARC_WHEEL_TICKS = 2;
 
 vgrid_device_t *arc;
 varc_geom_t arc_geom;
-double arc_turns[VARC_RINGS], arc_acc[VARC_RINGS], arc_last;
+double arc_turns[VARC_RINGS], arc_ends[VARC_RINGS], arc_acc[VARC_RINGS], arc_last;
 int arc_pushed, arc_drag = -1;
 bool arc_rack; // the Rack module wants the arc
 bool arc_plugin; // the DAW plugin's window does
@@ -155,7 +156,8 @@ void arc_redraw(void) {
         intensity = 15;
     }
     static_assert(sizeof ring == 256, "the module expects 4 x 64");
-    remote_arc(&ring[0][0], intensity);
+    for (int n = 0; n < VARC_RINGS; n++) sn_arc_follow(&arc_turns[n], &arc_ends[n], ring[n]);
+    remote_arc(&ring[0][0], intensity, arc_turns);
     cairo_t *cr = pane_begin(&arc_pane);
     if (!cr) return;
     varc_skin_geom(arc_pane.w, arc_pane.h, VARC_RINGS, &arc_geom);
@@ -191,7 +193,7 @@ void arc_unplug(void) {
     dev_list_remove(DEV_TYPE_MONOME, vgrid_path(arc));
     vgrid_close(arc);
     arc = NULL;
-    remote_arc(NULL, 0);
+    remote_arc(NULL, 0, NULL);
 }
 
 void arc_plug(void) {
@@ -809,6 +811,10 @@ void vpanes_arc_plugin(void) {
 
 void vpanes_arc_turn(int ring, int ticks) {
     if (arc && ring >= 0 && ring < VARC_RINGS) arc_turn(ring, ticks);
+}
+
+double vpanes_arc_dot(int ring) {
+    return ring >= 0 && ring < VARC_RINGS ? arc_turns[ring] : 0;
 }
 
 void vpanes_arc_push(int ring, bool down) {

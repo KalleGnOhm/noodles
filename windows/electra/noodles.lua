@@ -145,6 +145,7 @@ end
 
 local spare = { 0, 0, 0, 0 }             -- the part of a step not sent yet
 local turned = { 0, 0, 0, 0 }            -- where each knob's dot is, in turns
+local pushed = {}                        -- the knobs whose middle a finger is on
 
 local ringLeds, rings, spot = {}, {}, {}
 for n = 1, 4 do
@@ -187,8 +188,13 @@ for n = 1, 4 do
 
         graphics.setColor(FACE)
         graphics.fillCircle(cx, cy, KNOB)
-        graphics.setColor(LINE)
-        graphics.drawCircle(cx, cy, CAP)
+        if pushed[n] then -- the knob's push button
+            graphics.setColor(0xF49500)
+            graphics.fillCircle(cx, cy, CAP)
+        else
+            graphics.setColor(LINE)
+            graphics.drawCircle(cx, cy, CAP)
+        end
         for k, choice in ipairs(SPEEDS) do
             local x = KEY_X + (k - 1) * KEY_W
             graphics.setColor(speed[n] == k and 0xF49500 or 0x303030)
@@ -210,7 +216,21 @@ for n = 1, 4 do
     end)
 
     rings[n]:setTouchCallback(function(control, event)
+        -- the middle of the knob pushes it, for as long as the finger stays
+        if event.type == UP and pushed[n] then
+            pushed[n] = nil
+            midi.sendControlChange(PORT_1, ARC_A, 24 + n, 0)
+            repaintRing(n)
+            return
+        end
         if event.type ~= DOWN then return end
+        local dx, dy = event.x - SIZE // 2, event.y - TOP // 2
+        if not menu and dx * dx + dy * dy <= CAP * CAP then
+            pushed[n] = true
+            midi.sendControlChange(PORT_1, ARC_A, 24 + n, 127)
+            repaintRing(n)
+            return
+        end
         if menu then menu = nil; repaintAll() end
         local x, y = event.x - KEY_X, event.y
         if y >= KEY_Y - 8 and y < KEY_Y + KEY_H + 8 and x >= 0 and x < 3 * KEY_W then
@@ -756,6 +776,11 @@ function midi.onControlChange(midiInput, channel, pad, value)
     if channel == TEXT then spell(pad, value) return end
     if channel == ARC_A then show(pad, value) return end
     if channel == ARC_B then          -- a ring's name, spelled like a pad's
+        if pad >= 11 and pad <= 14 then   -- where Noodles has this knob's dot
+            turned[pad - 10] = value / 128
+            repaintRing(pad - 10)
+            return
+        end
         if pad < 1 or pad > 4 then return end
         if value == 0 then
             ringNames[pad] = ""

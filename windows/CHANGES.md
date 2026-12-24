@@ -91,6 +91,10 @@ These are third-party downloads that live beside the repository:
   offered by the installer.
 
 ## 0.1.3
+- Electra One: touch the middle of a knob on the ARC page to push it.
+- The dot on an on-screen arc knob is the same in the program, the plugin and Rack. It moves when you turn
+  the ring from any of them, the Electra One or a MIDI controller, and follows the ring's lights when the X/Y pad
+  or something else moves the same parameter.
 - X/Y pad: three of the script's parameters each way, each with an amount set by dragging. In the program, the
   plugin and VCV Rack (new Noodles XY module).
 - Plugin: grid, arc and X/Y pad open as windows of their own.
