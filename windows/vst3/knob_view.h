@@ -24,6 +24,7 @@
 #include "bridge_protocol.h"
 #include "remote_view.h"
 #include "knob_menu.h"
+#include "popout.h"
 
 // takes files dragged onto the plugin's window
 class FileDrop : public IDropTarget {
@@ -86,6 +87,12 @@ class KnobView : public Steinberg::CPluginView, public Steinberg::IPlugViewConte
         controller_->addRef();
         UINT dpi = GetDpiForSystem();
         resize(dpi ? dpi / 96.f : 1.f);
+        for (Popout &p : popout_) {
+            p.panels.send = [this](int kind, int n, int value) { remote_.tell(kind, n, value); };
+            p.ask = [this](sn_params &out) { return remote_.askParams(out); };
+            p.assign = [this](int slot, int param) { remote_.assignXY(slot, param); };
+            p.closed = [this] { lights(); };
+        }
     }
     ~KnobView() override {
         close();
@@ -164,6 +171,8 @@ class KnobView : public Steinberg::CPluginView, public Steinberg::IPlugViewConte
     void close() {
         if (window_) {
             letGo();
+            for (Popout &p : popout_) p.close();
+            lights();
             remote_.release();
             remote_.releaseKeys();
             RevokeDragDrop(window_);
@@ -200,6 +209,37 @@ class KnobView : public Steinberg::CPluginView, public Steinberg::IPlugViewConte
         const bool running = remote_.askParams(p);
         const int picked = sn_knob_menu(window_, k, p, running);
         if (picked >= 0) remote_.assign(k, picked);
+    }
+
+    // the knobs go where a mod's controller turned them
+    void followMod() {
+        HANDLE map = OpenFileMappingA(FILE_MAP_READ, FALSE, SN_FOLLOW_NAME);
+        if (!map) return;
+        if (const void *p = MapViewOfFile(map, FILE_MAP_READ, 0, 0, sizeof(sn_follow_t))) {
+            follower_.each(*(const sn_follow_t *)p, [&](int k, int v) {
+                if (k >= kKnobs || k == dragging_) return;
+                controller_->beginEdit(first_ + k);
+                set(first_ + k, v / 16383.0);
+                controller_->endEdit(first_ + k);
+            });
+            UnmapViewOfFile(p);
+        }
+        CloseHandle(map);
+    }
+
+    // the buttons follow the windows
+    void lights() {
+        for (int i = 0; i < 3; i++) remote_.popped[i + 1] = popout_[i].isOpen();
+        remote_.redrawAll();
+        if (window_) InvalidateRect(window_, NULL, FALSE);
+    }
+
+    // a button: its window comes or goes. each on its own, so all three can be open
+    void popOut(int which) {
+        Popout &p = popout_[which - 1];
+        if (p.isOpen()) p.close();
+        else p.open(window_, which, scale_);
+        lights();
     }
 
     double value(int k) const { return controller_->getParamNormalized(first_ + k); }
@@ -291,6 +331,7 @@ class KnobView : public Steinberg::CPluginView, public Steinberg::IPlugViewConte
             remote_.releaseKeys();
             break;
         case WM_TIMER:
+            followMod();
             if (sum() != drawn_ || remote_.changed()) {
                 InvalidateRect(window_, NULL, FALSE);
             }
@@ -303,6 +344,12 @@ class KnobView : public Steinberg::CPluginView, public Steinberg::IPlugViewConte
                 return 0;
             }
             if (remote_.down(px, py, msg == WM_LBUTTONDBLCLK)) {
+                if (remote_.wanted != Panels::NONE) {
+                    const int which = remote_.wanted;
+                    remote_.wanted = Panels::NONE;
+                    popOut(which);
+                    return 0;
+                }
                 SetCapture(window_);
                 InvalidateRect(window_, NULL, FALSE);
                 return 0;
@@ -389,4 +436,6 @@ class KnobView : public Steinberg::CPluginView, public Steinberg::IPlugViewConte
     double at_ = 0, drawn_ = -1;
     int dragging_ = -1;
     RemoteView remote_;
+    sn_follower follower_;
+    Popout popout_[3]; // grid, arc, X/Y
 };

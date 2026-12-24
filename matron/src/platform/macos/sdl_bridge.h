@@ -31,6 +31,10 @@ extern void sdl_bridge_destroy_window(SDL_Window *window);
 #define SDL_BRIDGE_SHOW_MIC 4  // n = what the input hears: SKIN_INPUT_* (0 off, 1 mic, 2 system, 3 app)
 #define SDL_BRIDGE_SHOW_OUT 5  // n = the output level's place on its scale x 1000, value = muted
 extern void sdl_bridge_show_control(int kind, int n, int value);
+#ifdef _WIN32
+// kind 1 = key, 2 = enc, 3 = a button of the window (device_skin.h)
+extern void sdl_bridge_remote(int kind, int n, int value);
+#endif
 
 // any thread, does not block: open or close a virtual device window
 #define SDL_BRIDGE_GRID 1

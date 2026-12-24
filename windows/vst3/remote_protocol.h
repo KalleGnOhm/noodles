@@ -39,6 +39,33 @@ typedef struct {
     uint8_t level[4][64];        // [ring][led], 0-15, led 0 at the top, clockwise
 } sn_arc_t;
 
+// what a mod's controller (the Electra One) has moved, for the knobs and X/Y pads of
+// Noodles, the plugin and Rack to go along. 0-15: CC knobs 1-16, 16 X, 17 Y (values 0-16383), 18-23 the
+// amounts of X/Y slots 1-6 (0-100)
+#define SN_FOLLOW_NAME "Local\\NoodlesFollow"
+#define SN_FOLLOWS 24
+
+typedef struct {
+    uint32_t seq[SN_FOLLOWS];    // counts up with every move
+    uint16_t value[SN_FOLLOWS];
+} sn_follow_t;
+
+#ifdef __cplusplus
+// one view's place in it: calls use(i, value) for what was moved since the last look. what
+// was moved before the first look is left alone
+struct sn_follower {
+    uint32_t seen[SN_FOLLOWS] = {};
+    bool primed = false;
+    template <class F> void each(const sn_follow_t &f, F use) {
+        for (int i = 0; i < SN_FOLLOWS; i++) {
+            if (primed && f.seq[i] && f.seq[i] != seen[i]) use(i, (int)f.value[i]);
+            seen[i] = f.seq[i];
+        }
+        primed = true;
+    }
+};
+#endif
+
 // the running norns' home folder (wide characters), for files dropped on the plugin or module
 #define SN_HOME_NAME "Local\\NoodlesHome"
 #define SN_HOME_CHARS 1024
@@ -52,13 +79,18 @@ enum {
     SN_RESET = 6,  // the output level back to 0 dB
     SN_NUDGE = 7,  // n: 1-3, value: presses of a computer key, one menu step each
     SN_GRID_KEY = 8,  // n: x + y * 16, value: 1 down, 0 up
-    SN_GRID_PLUG = 9, // value: 1 a module wants a grid (said again and again), 0 no more
+    SN_GRID_PLUG = 9, // n 0: value 1 a module wants a grid (said again and again), 0 no more.
+                      // n 1: the plugin's window wants one; n 2: its size switch, value 1-3
     SN_ARC_ENC = 10,  // n: ring 0-3, value: ticks turned (1024 to the turn)
     SN_ARC_KEY = 11,  // n: ring 0-3, value: 1 pushed, 0 let go
     SN_ARC_PLUG = 12, // as SN_GRID_PLUG
     SN_PARAMS = 14,   // write the list of parameters for the knobs; n: their channel, 0: 1
     SN_MAP = 15,      // n: knob 1-16, value: the parameter's number, 0: none
     SN_DROPPED = 13,  // a sample was dropped: load the one dropped/.last names
+    SN_XY = 16,       // the X/Y pad moved. n: 1 X, 2 Y, value: 0-10000
+    SN_XY_MAP = 17,   // n: slot 1-6, value: the parameter's number, 0: none
+    SN_XY_DEPTH = 19, // n: slot 1-6, value: how much the pad moves it, 0-100 (18 is SN_FOLLOWED)
+    SN_FOLLOWED = 18, // inside Noodles only: a mod's controller moved knob n (1-16), X or Y (17, 18), or an amount (19-24)
 };
 
 // the computer keys of the norns window (window_keys.c), for the plugin and the module.

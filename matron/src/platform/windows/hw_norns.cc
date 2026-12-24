@@ -25,7 +25,7 @@ bool held[4];
 void (*listener)(int state, bool failed);
 void (*painter)(const unsigned char *level);
 void (*lister)(const char *text);
-std::string knobs[16]; // under lock: what each has yet to send
+std::string knobs[22]; // under lock: what each of the 16 knobs and 6 X/Y slots has yet to send
 const DWORD KNOBS_MS = 15;
 std::map<int, std::string> moves; // MIDI that keeps changing: under lock, the newest of each
 std::set<int> sounding;           // under lock: notes on over there, channel * 128 + note
@@ -502,7 +502,7 @@ void hw_page_listen(void (*changed)(void)) {
 
 void hw_knob(int slot, const char *text) {
     pthread_mutex_lock(&lock);
-    if (state == HW_ON && slot >= 0 && slot < 16) {
+    if (state == HW_ON && slot >= 0 && slot < 22) {
         knobs[slot] = std::string(text) + "\n";
         pthread_cond_broadcast(&more);
     }

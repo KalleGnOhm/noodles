@@ -95,6 +95,7 @@ if(EXISTS ${VST3_SDK}/public.sdk/source/vst/vstsinglecomponenteffect.cpp)
   # the norns window is drawn with the same code as Noodles, cairo linked in
   pkg_check_modules(CAIRO_STATIC REQUIRED cairo)
   add_library(vst3 MODULE ${R}/windows/vst3/plugin.cpp ${MAC}/device_skin.c ${MAC}/skin_theme.c
+    ${MAC}/vgrid_skin.c ${MAC}/varc_skin.c
     ${I}/coreiids.cpp ${I}/funknown.cpp ${I}/ustring.cpp ${I}/conststringtable.cpp
     ${B}/baseiids.cpp ${B}/fbuffer.cpp ${B}/fdebug.cpp ${B}/fobject.cpp ${B}/fstreamer.cpp ${B}/fstring.cpp
     ${B}/updatehandler.cpp ${VST3_SDK}/base/thread/source/flock.cpp
@@ -107,7 +108,7 @@ if(EXISTS ${VST3_SDK}/public.sdk/source/vst/vstsinglecomponenteffect.cpp)
   target_compile_definitions(vst3 PRIVATE RELEASE=1 NDEBUG _WIN32_WINNT=0x0A00)
   target_link_libraries(vst3 PRIVATE ${CAIRO_STATIC_STATIC_LIBRARIES} iconv ws2_32 ole32 winmm shell32 advapi32)
   target_compile_options(vst3 PRIVATE -O2) # its window is drawn on the DAW's own thread
-  target_compile_definitions(vst3 PRIVATE CAIRO_WIN32_STATIC_BUILD SKIN_NO_SETUP)
+  target_compile_definitions(vst3 PRIVATE CAIRO_WIN32_STATIC_BUILD SKIN_NO_SETUP SKIN_PLUGIN_XY)
   # all of the runtime inside: the DAW has no MSYS2 on its path
   target_link_options(vst3 PRIVATE -static)
   set_target_properties(vst3 PROPERTIES PREFIX "" SUFFIX ".vst3" OUTPUT_NAME Noodles

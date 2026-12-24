@@ -106,6 +106,18 @@ bool view_arc(sn_arc_t &a) {
     return s != NULL && a.plugged;
 }
 
+bool view_follow(sn_follow_t &f) {
+    HANDLE map = view_running() ? OpenFileMappingA(FILE_MAP_READ, FALSE, SN_FOLLOW_NAME) : NULL;
+    if (!map) return false;
+    const void *p = MapViewOfFile(map, FILE_MAP_READ, 0, 0, sizeof(sn_follow_t));
+    if (p) {
+        memcpy(&f, p, sizeof(f));
+        UnmapViewOfFile(p);
+    }
+    CloseHandle(map);
+    return p != NULL;
+}
+
 std::string view_drop(const std::string &path) {
     int n = MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, NULL, 0);
     std::wstring from(n > 0 ? n - 1 : 0, L'\0');
@@ -138,6 +150,17 @@ bool view_param_names(uint64_t *seen, std::string names[16]) {
     if (at && !p.read(home)) return false; // being written: next time
     *seen = at;
     for (int k = 0; k < 16; k++) names[k] = p.knob[k];
+    return true;
+}
+
+bool view_xy(uint64_t *seen, std::string names[6], int index[6], int amount[6]) {
+    const std::wstring home = sn_home();
+    const uint64_t at = sn_params::written(home);
+    if (at == *seen) return false;
+    sn_params p;
+    if (at && !p.read(home)) return false; // being written: next time
+    *seen = at;
+    for (int i = 0; i < 6; i++) names[i] = p.xy[i], index[i] = p.xy_index[i], amount[i] = p.xy_amount[i];
     return true;
 }
 

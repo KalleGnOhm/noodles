@@ -49,6 +49,7 @@ enum {
     SKIN_MUTE = 19,  // under it: output off and back
     SKIN_SETUP = 20, // above it, Windows only: soundcard, buffer size, sample rate
     SKIN_HARD = 21,  // under SETUP, Windows only: the knobs and screen are the hardware norns'
+    SKIN_XY = 22,    // after CROW, Noodles' window only: the X/Y pad
 };
 
 // the MIC button: what reaches norns' input. lit unless OFF
@@ -58,6 +59,9 @@ enum {
     SKIN_INPUT_SYSTEM = 2, // every other app's sound
     SKIN_INPUT_APP = 3,    // one app's sound
 };
+
+// the XY button lit. not in skin_state_t: the plugin and the module read that struct
+void skin_set_xy(int open);
 
 typedef struct {
     int key_down[3];   // K1-K3 held

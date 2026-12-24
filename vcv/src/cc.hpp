@@ -16,6 +16,10 @@ static const int CC_KNOBS = 16;
 static float ccX(int i) { return i % 2 ? 30.48f : 10.16f; }
 static float ccY(int i) { return 17.6f + (i / 2) * 14.2f; }
 
+// the MIDI channel of the Noodles module beside it (the other add-ons may sit between),
+// 1-16; 0: there is none (Noodles.cpp)
+int ccChannel(rack::engine::Module *knobs);
+
 struct NoodlesCC : rack::engine::Module {
     NoodlesCC() {
         config(CC_KNOBS, 0, 0, 1);
@@ -24,14 +28,10 @@ struct NoodlesCC : rack::engine::Module {
     }
 
     void process(const ProcessArgs &) override {
-        bool linked = (leftExpander.module && leftExpander.module->model == modelNoodles) ||
-                      (rightExpander.module && rightExpander.module->model == modelNoodles);
+        const bool linked = ccChannel(this) != 0;
         lights[0].setBrightness(linked ? 1.f : 0.f);
     }
 };
-
-// the MIDI channel of the Noodles module beside it, 1-16; 0: there is none (Noodles.cpp)
-int ccChannel(rack::engine::Module *knobs);
 
 struct CCKnob : rack::app::Knob {
     std::string *names = NULL; // the knobs' parameters, shared with the labels
@@ -172,6 +172,19 @@ struct CCLabels : rack::widget::TransparentWidget {
 };
 
 struct NoodlesCCWidget : rack::app::ModuleWidget {
+    sn_follower follower;
+
+    // the knobs go where a mod's controller turned them
+    void step() override {
+        sn_follow_t f;
+        if (module && view_follow(f)) {
+            follower.each(f, [&](int i, int v) {
+                if (i < CC_KNOBS) module->params[i].setValue(v / 16383.f);
+            });
+        }
+        rack::app::ModuleWidget::step();
+    }
+
     NoodlesCCWidget(NoodlesCC *module) {
         using rack::math::Vec;
         using rack::mm2px;

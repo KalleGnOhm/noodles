@@ -12,6 +12,7 @@
 static sn_screen_t *screen;
 static sn_grid_t *grid;
 static sn_arc_t *arc;
+static sn_follow_t *follow;
 static void (*on_control)(int kind, int n, int value);
 
 static DWORD WINAPI listen_thread(LPVOID arg) {
@@ -19,7 +20,7 @@ static DWORD WINAPI listen_thread(LPVOID arg) {
     for (;;) {
         sn_control_t c;
         int got = recv(s, (char *)&c, sizeof(c), 0);
-        if (got == (int)sizeof(c) && c.kind >= SN_KEY && c.kind <= SN_MAP) {
+        if (got == (int)sizeof(c) && c.kind >= SN_KEY && c.kind <= SN_XY_DEPTH && c.kind != SN_FOLLOWED) {
             if ((c.kind == SN_KEY || c.kind == SN_ENC || c.kind == SN_NUDGE) && (c.n < 1 || c.n > 3)) continue;
             on_control(c.kind, c.n, c.value);
         }
@@ -38,6 +39,9 @@ void remote_init(void (*control)(int kind, int n, int value)) {
 
     HANDLE amap = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, sizeof(sn_arc_t), SN_ARC_NAME);
     if (amap) arc = (sn_arc_t *)MapViewOfFile(amap, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(sn_arc_t));
+
+    HANDLE fmap = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, sizeof(sn_follow_t), SN_FOLLOW_NAME);
+    if (fmap) follow = (sn_follow_t *)MapViewOfFile(fmap, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(sn_follow_t));
 
     HANDLE hmap = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0,
                                      SN_HOME_CHARS * sizeof(wchar_t), SN_HOME_NAME);
@@ -83,6 +87,12 @@ void remote_grid(int cols, int rows, const unsigned char *level, int intensity) 
     if (level) memcpy(grid->level, level, sizeof(grid->level));
     else memset(grid->level, 0, sizeof(grid->level));
     grid->frame++;
+}
+
+void remote_follow(int i, int value) {
+    if (!follow || i < 0 || i >= SN_FOLLOWS) return;
+    follow->value[i] = (uint16_t)value;
+    follow->seq[i]++;
 }
 
 void remote_arc(const unsigned char *level, int intensity) {

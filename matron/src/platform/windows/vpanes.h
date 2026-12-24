@@ -12,12 +12,20 @@ void vpanes_init(void);
 void vpanes_toggle(int button, SDL_Window *main_window, double scale);
 // true: the event was for one of these windows
 bool vpanes_handle(const SDL_Event &ev);
+// the parameter list may have changed: the X/Y pad reads its names again
+void vpanes_names(void);
+bool vpanes_xy_open(void);
+// the X/Y pad's dot, moved by a mod's controller (axis 0 X, 1 Y; 0-1): shown, not sent
+void vpanes_xy_follow(int axis, double v);
+void vpanes_xy_amount(int slot, int percent); // and a slot's amount (slot 0-5)
 // draw the open ones again (the style changed)
 void vpanes_redraw(void);
 // which buttons are lit
 void vpanes_lit(skin_state_t *skin);
 // the Rack module "Noodles Arc": it wants the arc (or no longer), turns it, pushes it
 void vpanes_arc_rack(bool wanted);
+// the plugin's window shows the arc: it stays in until Noodles quits
+void vpanes_arc_plugin(void);
 void vpanes_arc_turn(int ring, int ticks);
 void vpanes_arc_push(int ring, bool down);
 // HARD went on or off; and the hardware's arc lit something (any thread)

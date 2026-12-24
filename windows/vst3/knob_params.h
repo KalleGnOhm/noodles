@@ -2,6 +2,8 @@
 // dust/data/noodles_params.txt:
 //   N <knob> <name>                              a knob (1-16) that has a parameter
 //   P <param> <knob or 0> <group> <name>         a parameter that can have one
+//   X <slot> <param> <name>                      an X/Y pad slot (1-3 X, 4-6 Y) that has one
+//   A <slot> <amount>                            and how much the pad moves it, 0-100
 // (tabs between the fields)
 #pragma once
 
@@ -20,6 +22,9 @@ struct sn_param {
 struct sn_params {
     std::string knob[16]; // UTF-8, "" while the knob has none
     std::vector<sn_param> list;
+    std::string xy[6];    // the X/Y pad's slots
+    int xy_index[6] = {}; // and their place in the list
+    int xy_amount[6] = {100, 100, 100, 100, 100, 100};
 
     static std::wstring file(const std::wstring &home) { return home + L"\\dust\\data\\noodles_params.txt"; }
 
@@ -35,6 +40,7 @@ struct sn_params {
         if (!f) return false;
         for (std::string &name : knob) name.clear();
         list.clear();
+        for (int i = 0; i < 6; i++) xy[i].clear(), xy_index[i] = 0, xy_amount[i] = 100;
         char line[600];
         while (fgets(line, sizeof(line), f)) {
             std::vector<std::string> part(1);
@@ -45,6 +51,12 @@ struct sn_params {
             if (part[0] == "N" && part.size() == 3) {
                 const int k = atoi(part[1].c_str());
                 if (k >= 1 && k <= 16) knob[k - 1] = part[2];
+            } else if (part[0] == "X" && part.size() == 4) {
+                const int k = atoi(part[1].c_str());
+                if (k >= 1 && k <= 6) xy_index[k - 1] = atoi(part[2].c_str()), xy[k - 1] = part[3];
+            } else if (part[0] == "A" && part.size() == 3) {
+                const int k = atoi(part[1].c_str());
+                if (k >= 1 && k <= 6) xy_amount[k - 1] = atoi(part[2].c_str());
             } else if (part[0] == "P" && part.size() == 5) {
                 list.push_back({atoi(part[1].c_str()), atoi(part[2].c_str()), part[3], part[4]});
             }

@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <windows.h>
+#include <vector>
 #include <shellapi.h>
 
 #include "device_list.h"
@@ -32,6 +33,7 @@
 #include "vgrid_skin.h"
 #include "skin_theme.h"
 #include "../../../../windows/vst3/knob_strip.h"
+#include "../../../../windows/vst3/remote_protocol.h"
 #include <dwmapi.h>
 #include "vgrid_win.h"
 #include "vpanes.h"
@@ -138,8 +140,25 @@ static bool only_turned(void) {
     return !memcmp(&still, &shown.st, sizeof(still)) && memcmp(&skin, &shown.st, sizeof(skin));
 }
 
+static void run_lua(const char *line);
+
+// which of GRID ARC KEYS CROW HARD XY are lit, for a controller that draws the
+// button row itself (_norns.window_lit, set by a mod)
+static int lit_told;
+
+static void tell_lit(void) {
+    const int lit = (skin.grid_open ? 1 : 0) | (skin.arc_open ? 2 : 0) | (skin.keys_open ? 4 : 0) |
+                    (skin.crow_open ? 8 : 0) | (skin.hard ? 16 : 0) | (vpanes_xy_open() ? 32 : 0);
+    if (lit == lit_told) return;
+    lit_told = lit;
+    char line[64];
+    snprintf(line, sizeof(line), "if _norns.window_lit then _norns.window_lit(%d) end", lit);
+    run_lua(line);
+}
+
 static void redraw(bool oled_only = false) {
     if (!the_window) return;
+    if (!oled_only) tell_lit();
     if (!oled_only) stale = false, drawn_at = SDL_GetTicks();
     if (!oled_only) share_state(); // the plugin's window shows the same
     SDL_Surface *dst = SDL_GetWindowSurface(the_window);
@@ -331,6 +350,7 @@ static uint8_t grid_held[VGRID_MAX][VGRID_MAX];
 static int grid_size;                            // 1-3: 64, 128, 256 (vgrid_sizes); 0 = not read yet
 static int grid_cols, grid_rows;                 // of the plugged device, unturned
 static bool grid_rack;                           // the module "Noodles Grid" wants one
+static bool grid_plugin;                         // the plugin's window shows one
 static bool grid_mirroring;                      // a real grid is in: this is its mirror
 static int grid_own_size;                        // the window's size choice meanwhile
 static int grid_mouse_c = -1, grid_mouse_r = -1; // key held by the left button
@@ -540,7 +560,7 @@ static void release_grid_keys(void) {
 // else a virtual one of their own
 static void grid_sync(void) {
     int cols = 0, rows = 0;
-    const bool wanted = grid_window || grid_rack;
+    const bool wanted = grid_window || grid_rack || grid_plugin;
     if (wanted && hw_state() == HW_ON) hw_sim();
     const bool real = wanted && far_read(&cols, &rows, NULL, NULL);
     if (real != grid_mirroring) {
@@ -754,6 +774,11 @@ static void remote_control(int kind, int n, int value) {
     }
 }
 
+// _norns.window_remote: a controller run by a mod presses and turns as the plugin's window does
+void sdl_bridge_remote(int kind, int n, int value) {
+    remote_control(kind, n, value);
+}
+
 static void post_window_button(int n) {
     union event_data *ev = event_data_new(EVENT_WINDOW_BUTTON);
     ev->key.n = n;
@@ -962,6 +987,7 @@ static bool knobs_handle(const SDL_Event &ev) {
     float u, v;
     if (ev.type == names_event) {
         if (follow_names()) stale = true;
+        vpanes_names();
         return true;
     }
     if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.windowID == id) {
@@ -1081,9 +1107,10 @@ static void button_press(int c) {
         else open_grid();
         title_bars();
         redraw();
-    } else if (c == SKIN_ARC || c == SKIN_KEYS || c == SKIN_CROW) {
+    } else if (c == SKIN_ARC || c == SKIN_KEYS || c == SKIN_CROW || c == SKIN_XY) {
         vpanes_toggle(c, the_window, geom.s > 0 ? geom.s : 1);
         vpanes_lit(&skin);
+        if (c == SKIN_XY) shown.drawn = false; // its light is not in skin
         title_bars();
         redraw();
     } else if (c == SKIN_MIC) {
@@ -1091,6 +1118,27 @@ static void button_press(int c) {
     } else if (c == SKIN_MAIDEN) {
         ShellExecuteA(NULL, "open", "http://127.0.0.1:5000/maiden", NULL, NULL, SW_SHOWNORMAL);
     }
+}
+
+// coming back to any Noodles window brings the others with it. they keep their order, none of
+// them takes the keyboard, and a minimized one stays down
+static void raise_all(Uint32 focused) {
+    std::vector<HWND> ours; // top first
+    EnumThreadWindows(GetCurrentThreadId(), [](HWND h, LPARAM list) -> BOOL {
+        char cls[32] = "";
+        GetClassNameA(h, cls, sizeof(cls));
+        if (IsWindowVisible(h) && !IsIconic(h) && !strcmp(cls, "SDL_app")) ((std::vector<HWND> *)list)->push_back(h);
+        return TRUE;
+    }, (LPARAM)&ours);
+    SDL_SysWMinfo info;
+    SDL_VERSION(&info.version);
+    SDL_Window *win = SDL_GetWindowFromID(focused);
+    if (!win || !SDL_GetWindowWMInfo(win, &info)) return;
+    const UINT stay = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+    for (size_t i = ours.size(); i-- > 0;) {
+        if (ours[i] != info.info.win.window) SetWindowPos(ours[i], HWND_TOP, 0, 0, 0, 0, stay);
+    }
+    SetWindowPos(info.info.win.window, HWND_TOP, 0, 0, 0, 0, stay);
 }
 
 static void button_up(void) {
@@ -1194,7 +1242,14 @@ static const int REMOTE = 100;
 
 static void handle_show(int kind, int n, int value) {
     if (kind == REMOTE + 3) { // SN_CLICK
-        if ((n >= SKIN_PAGE1 && n <= SKIN_MANUAL) || n == SKIN_MUTE || n == SKIN_HARD) button_press(n);
+        if (n == 0) { // say again what is lit
+            lit_told = -1;
+            tell_lit();
+        }
+        if ((n >= SKIN_PAGE1 && n <= SKIN_MANUAL) || n == SKIN_MUTE || n == SKIN_SETUP || n == SKIN_HARD ||
+            n == SKIN_XY) {
+            button_press(n);
+        }
         return;
     } else if (kind == REMOTE + 4) { // SN_FADER
         fader_set(value < 0 ? 0 : value > 1000 ? 1 : value / 1000.0, false);
@@ -1214,8 +1269,46 @@ static void handle_show(int kind, int n, int value) {
         if (grid_mirroring) far_read(&cols, &rows, NULL, NULL);
         if (x < cols && y < rows) grid_device_key(x, y, value != 0);
         return;
+    } else if (kind == REMOTE + 18) { // a mod's controller moved a knob (n 1-16) or X, Y (17, 18)
+        if (n < 1 || n > SN_FOLLOWS) return;
+        const int v = value < 0 ? 0 : value > 16383 ? 16383 : value;
+        if (n <= 16) knobs[n - 1] = v / 16383.0; // shown only: the mod has told norns itself
+        else if (n <= 18) vpanes_xy_follow(n - 17, v / 16383.0);
+        else vpanes_xy_amount(n - 19, v);
+        remote_follow(n - 1, v);
+        stale = true;
+        return;
+    } else if (kind == REMOTE + 16) { // SN_XY
+        char line[48];
+        const double v = value < 0 ? 0 : value > 10000 ? 1 : value / 10000.0;
+        if (n == 1) snprintf(line, sizeof(line), "_norns.xy(%.4f, nil)", v);
+        else snprintf(line, sizeof(line), "_norns.xy(nil, %.4f)", v);
+        run_lua(line);
+        return;
+    } else if (kind == REMOTE + 17) { // SN_XY_MAP
+        char line[48];
+        if (n < 1 || n > 6) return;
+        snprintf(line, sizeof(line), "_norns.xy_assign(%d, %d)", n, value);
+        run_lua(line);
+        return;
+    } else if (kind == REMOTE + 19) { // SN_XY_DEPTH
+        char line[48];
+        if (n < 1 || n > 6) return;
+        snprintf(line, sizeof(line), "_norns.xy_amount(%d, %d)", n, value);
+        run_lua(line);
+        return;
     } else if (kind == REMOTE + 9) { // SN_GRID_PLUG
-        grid_rack = value != 0;
+        if (n == 2) { // the plugin's size switch
+            if (value < 1 || value > 3 || grid_mirroring) return;
+            grid_size = value;
+            if (!grid_window) plug_grid(vgrid_sizes[value][0], vgrid_sizes[value][1]);
+            else return; // the window has its own switch
+        } else if (n == 1) {
+            if (grid_plugin) return; // asked again
+            grid_plugin = true;
+        } else {
+            grid_rack = value != 0;
+        }
         grid_sync();
         grid_changed(NULL); // show it straight away
         return;
@@ -1226,7 +1319,8 @@ static void handle_show(int kind, int n, int value) {
         vpanes_arc_push(n, value != 0);
         return;
     } else if (kind == REMOTE + 12) { // SN_ARC_PLUG
-        vpanes_arc_rack(value != 0);
+        if (n == 1) vpanes_arc_plugin();
+        else vpanes_arc_rack(value != 0);
         return;
     } else if (kind == REMOTE + 13) { // SN_DROPPED
         run_lua("_norns.load_dropped()");
@@ -1322,6 +1416,9 @@ void sdl_bridge_run(void) {
     SDL_Event ev;
     while (next_event(&ev)) {
         if (grid_handle(ev)) continue;
+        if (ev.type == SDL_WINDOWEVENT && ev.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) {
+            raise_all(ev.window.windowID);
+        }
         if (knobs_handle(ev)) continue;
         if (vpanes_handle(ev)) {
             skin_state_t was = skin;

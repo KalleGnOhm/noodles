@@ -17,12 +17,18 @@
 #include "remote_protocol.h"
 #include "skin_theme.h"
 #include "knob_strip.h"
+#include "panels.h"
 
 class RemoteView : public knob_strip {
   public:
     // the knobs' strip is shown after a click on the arrow in the corner
     bool open = false;
     int height() const { return open ? kHeight : kSkin; }
+
+    // the grid, arc and X/Y windows (popout.h): which are open, to light their buttons, and
+    // the one whose button was just pressed
+    bool popped[4] = {};
+    int wanted = Panels::NONE;
 
     RemoteView() {
         WSADATA wsa;
@@ -86,6 +92,8 @@ class RemoteView : public knob_strip {
     }
 
     void assign(int knob, int param) { send(SN_MAP, knob + 1, param); }
+    void assignXY(int slot, int param) { send(SN_XY_MAP, slot + 1, param); }
+    void tell(int kind, int n, int value) { send(kind, n, value); }
 
     // the names under the knobs follow norns: true when they have changed
     bool followParams() {
@@ -141,6 +149,10 @@ class RemoteView : public knob_strip {
             });
         }
         st.hover = SKIN_NONE;
+        // these are lit for the windows here, not for Noodles' own
+        st.grid_open = popped[Panels::GRID];
+        st.arc_open = popped[Panels::ARC];
+        skin_set_xy(popped[Panels::XY]);
         noted_ = noted_ && GetTickCount() - noteAt_ < 4000;
         if (noted_) st.toast = note_;
 
@@ -219,6 +231,9 @@ class RemoteView : public knob_strip {
         cairo_paint(cr);
     }
 
+    // a window opened or closed: draw the buttons again
+    void redrawAll() { baseDrawn_ = stripDrawn_ = false; }
+
     // x, y in pixels from here on
     bool onArrow(float x, float y) const { return knob_strip::onArrow(x / scale_, y / scale_); }
 
@@ -252,6 +267,8 @@ class RemoteView : public knob_strip {
                     fader(y);
                 }
             }
+        } else if (c == SKIN_GRID || c == SKIN_ARC || c == SKIN_XY) {
+            wanted = c == SKIN_GRID ? Panels::GRID : c == SKIN_ARC ? Panels::ARC : Panels::XY;
         } else if (c != SKIN_NONE) {
             send(SN_CLICK, c, 0);
         }

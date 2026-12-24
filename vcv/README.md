@@ -16,5 +16,8 @@ norns' screen, keys, encoders and buttons on the panel. Adding the module starts
 - **CLOCK, RESET:** set PARAMS > CLOCK > source to "host" on norns. Pulses per beat: right-click.
 - **LINK** lights when connected. **BUSY** means a DAW plugin or another module has Noodles.
 
+**GRID, ARC, CC and XY** (top row) add their module to the right of Noodles, in the order you press them; press again to remove it.
+**Noodles XY** is a module of its own: an X/Y pad for script parameters, three per axis (click a slot), with CV in and out.
+
 Build (MSYS2 MINGW64 shell, Rack SDK in `../deps-win/rack-sdk/Rack-SDK`): `make`.
 Install: copy `plugin.dll`, `plugin.json` and `res` to `%LOCALAPPDATA%\Rack2\plugins-win-x64\Noodles`.

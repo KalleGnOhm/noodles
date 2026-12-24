@@ -9,6 +9,7 @@
 #include "cc.hpp"
 #include "grid.hpp"
 #include "arc.hpp"
+#include "xy.hpp"
 #include "link.h"
 #include "panel.hpp"
 
@@ -17,6 +18,22 @@ using namespace rack;
 Plugin *pluginInstance;
 
 static const int BLOCK_MAX = 2048;
+
+// the modules that go beside Noodles
+static bool isAddon(const Model *m) {
+    return m == modelNoodlesCC || m == modelNoodlesGrid || m == modelNoodlesArc || m == modelNoodlesXY;
+}
+
+// along the add-ons touching a module, on one side: the first of that model
+static engine::Module *along(engine::Module *m, const Model *want, bool right) {
+    for (int i = 0; m && i < 32; i++) {
+        m = right ? m->rightExpander.module : m->leftExpander.module;
+        if (!m) break;
+        if (m->model == want) return m;
+        if (!isAddon(m->model)) break;
+    }
+    return NULL;
+}
 
 struct Noodles : Module {
     enum ParamId { PARAMS_LEN };
@@ -124,11 +141,10 @@ struct Noodles : Module {
         }
     }
 
-    // the "Noodles CC" touching this module, on the right or else on the left
+    // the "Noodles CC" in the row of add-ons, on the right or else on the left
     Module *knobs() {
-        if (rightExpander.module && rightExpander.module->model == modelNoodlesCC) return rightExpander.module;
-        if (leftExpander.module && leftExpander.module->model == modelNoodlesCC) return leftExpander.module;
-        return NULL;
+        Module *m = along(this, modelNoodlesCC, true);
+        return m ? m : along(this, modelNoodlesCC, false);
     }
 
     // a patched MOD jack has its CC, otherwise the expander's knob of that number
@@ -328,9 +344,9 @@ struct Labels : TransparentWidget {
 
 // for the CC expander's menu (cc.hpp): the channel of the module it touches
 int ccChannel(rack::engine::Module *knobs) {
-    for (rack::engine::Module *m : {knobs->leftExpander.module, knobs->rightExpander.module})
-        if (m && m->model == modelNoodles) return static_cast<Noodles *>(m)->channel + 1;
-    return 0;
+    rack::engine::Module *m = along(knobs, modelNoodles, false);
+    if (!m) m = along(knobs, modelNoodles, true);
+    return m ? static_cast<Noodles *>(m)->channel + 1 : 0;
 }
 
 struct NoodlesWidget : ModuleWidget {
@@ -390,7 +406,71 @@ struct NoodlesWidget : ModuleWidget {
             retryAt = system::getTime() + 1.0;
             m->connectNorns();
         }
+        if (m && norns) buttons();
         ModuleWidget::step();
+    }
+
+    // CC, GRID, ARC and XY: lit while their module is in the rack; a press adds or removes it
+    void buttons() {
+        const Model *model[4] = {modelNoodlesCC, modelNoodlesGrid, modelNoodlesArc, modelNoodlesXY};
+        const int id[4] = {NornsPanel::CC_BUTTON, SKIN_GRID, SKIN_ARC, SKIN_XY};
+        const int want = norns->want;
+        norns->want = 0;
+        for (int i = 0; i < 4; i++)
+            if (want == id[i]) toggle(const_cast<Model *>(model[i]));
+        for (int i = 0; i < 4; i++) norns->has[i] = false;
+        for (ModuleWidget *w : APP->scene->rack->getModules())
+            for (int i = 0; i < 4; i++)
+                if (w->model == model[i]) norns->has[i] = true;
+    }
+
+    void toggle(Model *model) {
+        std::vector<ModuleWidget *> found;
+        for (ModuleWidget *w : APP->scene->rack->getModules())
+            if (w->model == model) found.push_back(w);
+        if (found.empty()) addBeside(model);
+        for (ModuleWidget *w : found) removeAddon(w);
+    }
+
+    // the add-on that begins at x in that row, or NULL
+    static ModuleWidget *addonAt(float x, float y) {
+        for (ModuleWidget *w : APP->scene->rack->getModules())
+            if (isAddon(w->model) && std::fabs(w->box.pos.x - x) < 1 && std::fabs(w->box.pos.y - y) < 1) return w;
+        return NULL;
+    }
+
+    // after the add-ons already to the right, so they come in the order they were asked for
+    void addBeside(Model *model) {
+        float x = box.pos.x + box.size.x;
+        while (ModuleWidget *next = addonAt(x, box.pos.y)) x += next->box.size.x;
+        ModuleWidget *w = create(model);
+        APP->scene->rack->updateModuleOldPositions();
+        APP->scene->rack->addModule(w);
+        APP->scene->rack->setModulePosForce(w, Vec(x, box.pos.y)); // pushes others along
+        history::ComplexAction *h = new history::ComplexAction;
+        h->name = "add " + model->name;
+        history::ModuleAdd *added = new history::ModuleAdd;
+        added->setModule(w);
+        h->push(added);
+        h->push(APP->scene->rack->getModuleDragAction()); // the ones that moved
+        APP->history->push(h);
+    }
+
+    // and the add-ons after it close up
+    void removeAddon(ModuleWidget *gone) {
+        const Vec at = gone->box.pos;
+        float from = at.x + gone->box.size.x, to = at.x;
+        gone->removeAction(); // deletes it; Undo brings it back
+        APP->scene->rack->updateModuleOldPositions();
+        while (ModuleWidget *next = addonAt(from, at.y)) {
+            const float width = next->box.size.x;
+            if (!APP->scene->rack->requestModulePos(next, Vec(to, at.y))) break;
+            from += width;
+            to += width;
+        }
+        history::ComplexAction *moved = APP->scene->rack->getModuleDragAction();
+        if (moved->isEmpty()) delete moved;
+        else APP->history->push(moved);
     }
 
     static ModuleWidget *create(Model *model) {
@@ -399,39 +479,10 @@ struct NoodlesWidget : ModuleWidget {
         return model->createModuleWidget(m);
     }
 
-    // the grid and arc can be anywhere: the free place nearest to under this module
-    void addAnywhere(Model *model) {
-        ModuleWidget *w = create(model);
-        APP->scene->rack->addModule(w);
-        APP->scene->rack->setModulePosNearest(w, box.pos.plus(Vec(0, box.size.y)));
-        history::ModuleAdd *h = new history::ModuleAdd;
-        h->name = "add " + model->name;
-        h->setModule(w);
-        APP->history->push(h);
-    }
-
-    // beside this one, to the right if there is room to push the others along
-    void addExpander() {
-        ModuleWidget *w = create(modelNoodlesCC);
-        APP->scene->rack->updateModuleOldPositions();
-        APP->scene->rack->addModule(w);
-        APP->scene->rack->setModulePosForce(w, box.pos.plus(Vec(box.size.x, 0)));
-        history::ComplexAction *h = new history::ComplexAction;
-        h->name = "add Noodles CC";
-        history::ModuleAdd *added = new history::ModuleAdd;
-        added->setModule(w);
-        h->push(added);
-        h->push(APP->scene->rack->getModuleDragAction()); // the ones that moved
-        APP->history->push(h);
-    }
-
     void appendContextMenu(Menu *menu) override {
         Noodles *m = dynamic_cast<Noodles *>(module);
         if (!m) return;
         menu->addChild(new MenuSeparator);
-        menu->addChild(createMenuItem("Add CC expander (16 knobs)", "", [=]() { addExpander(); }, m->knobs() != NULL));
-        menu->addChild(createMenuItem("Add grid (16 x 8)", "", [=]() { addAnywhere(modelNoodlesGrid); }, noodlesGrids > 0));
-        menu->addChild(createMenuItem("Add arc (4 knobs)", "", [=]() { addAnywhere(modelNoodlesArc); }, noodlesArcs > 0));
         menu->addChild(createIndexSubmenuItem(
             "Clock pulses per beat", {"1", "2", "4", "24"},
             [=]() { return m->ppqn == 1 ? 0 : m->ppqn == 2 ? 1 : m->ppqn == 4 ? 2 : 3; },
@@ -465,6 +516,7 @@ Model *modelNoodlesCC = createModel<NoodlesCC, NoodlesCCWidget>("NoodlesCC");
 Model *modelNoodlesGrid = createModel<NoodlesGrid, NoodlesGridWidget>("NoodlesGrid");
 int noodlesGrids = 0;
 Model *modelNoodlesArc = createModel<NoodlesArc, NoodlesArcWidget>("NoodlesArc");
+Model *modelNoodlesXY = createModel<NoodlesXY, NoodlesXYWidget>("NoodlesXY");
 int noodlesArcs = 0;
 
 void init(Plugin *p) {
@@ -473,4 +525,5 @@ void init(Plugin *p) {
     p->addModel(modelNoodlesCC);
     p->addModel(modelNoodlesGrid);
     p->addModel(modelNoodlesArc);
+    p->addModel(modelNoodlesXY);
 }

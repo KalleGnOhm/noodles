@@ -724,6 +724,10 @@ void w_init(void) {
         sdl_bridge_show_control(110, (int)luaL_checkinteger(l, 1) - 1, (int)luaL_checkinteger(l, 2));
         return 0;
     });
+    lua_register_norns("window_remote", [](lua_State *l) -> int {
+        sdl_bridge_remote((int)luaL_checkinteger(l, 1), (int)luaL_checkinteger(l, 2), (int)luaL_checkinteger(l, 3));
+        return 0;
+    });
     lua_register_norns("window_arc_push", [](lua_State *l) -> int {
         sdl_bridge_show_control(111, (int)luaL_checkinteger(l, 1) - 1, (int)luaL_checkinteger(l, 2));
         return 0;

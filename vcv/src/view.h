@@ -37,5 +37,9 @@ struct ViewParam {
 bool view_params(int channel, std::vector<ViewParam> &list, std::string names[16]);
 // false: the names are as they were
 bool view_param_names(uint64_t *seen, std::string names[16]);
+// the X/Y pad's six slots: their names and the parameters' numbers. false: as they were
+bool view_xy(uint64_t *seen, std::string names[6], int index[6], int amount[6]);
+// what a mod's controller has moved; false: Noodles is not running
+bool view_follow(sn_follow_t &f);
 // knob 1-16, param 0: none
 void view_assign(int knob, int param);

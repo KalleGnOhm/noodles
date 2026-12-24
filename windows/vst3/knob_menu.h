@@ -17,13 +17,13 @@ static inline std::wstring sn_menu_text(const std::string &s) {
 }
 
 // at the mouse. the parameter picked, 0 to take the knob's away, -1 for no change
-static inline int sn_knob_menu(HWND window, int k, const sn_params &p, bool running) {
+static inline int sn_knob_menu(HWND window, int k, const sn_params &p, bool running, const wchar_t *head = NULL) {
     const UINT kNone = 100000;
     HMENU menu = CreatePopupMenu(), group = NULL;
     std::string in;
     wchar_t title[32];
     swprintf(title, 32, L"Knob %d  (CC %d)", k + 1, k + 1);
-    AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, title);
+    AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, head ? head : title);
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
     for (size_t i = 0; i < p.list.size(); i++) {
         const sn_param &q = p.list[i];

@@ -409,7 +409,80 @@ local function hw_file()
   return _path.data .. "noodles_hw_knobs/" .. hw.script .. ".txt"
 end
 
+-- the X/Y pad in Noodles' window: slots 1-3 follow X, 4-6 follow Y. each script keeps its own
+-- a slot's amount (0-100) is how much of the parameter's range the pad moves it over: 100
+-- the whole of it, 10 a tenth, around where the parameter was
+local xy = {file = nil, ids = {}, amount = {}}
+
+local function xy_load()
+  local hard = _norns.hw_on and _norns.hw_on()
+  local name = hard and hw.script or norns.state.shortname
+  local file = name and name ~= "" and _path.data .. (hard and "noodles_hw_xy/" or "noodles_xy/") .. name .. ".txt"
+  if file == xy.file then return end
+  xy.file, xy.ids, xy.amount = file, {}, {}
+  noodles_xy = nil
+  local f = file and io.open(file)
+  if not f then return end
+  for line in f:lines() do
+    local slot, id, amount = line:match("^(%d+)\t([^\t]*)\t?(%d*)$")
+    if slot then xy.ids[tonumber(slot)], xy.amount[tonumber(slot)] = id, tonumber(amount) end
+  end
+  f:close()
+end
+
+local function xy_save(hard)
+  util.make_dir(_path.data .. (hard and "noodles_hw_xy" or "noodles_xy"))
+  local f = io.open(xy.file, "w")
+  if not f then return end
+  for k, id in pairs(xy.ids) do f:write(k, "\t", id, "\t", xy.amount[k] or 100, "\n") end
+  f:close()
+end
+
+-- one slot's parameter goes to v (0-1). below the full amount: around the value it had,
+-- which is looked at again when something else has moved it since. also run on the
+-- hardware norns (HARD), so it uses nothing from here
+local XY_APPLY = [[local i,v,d,k=... if not params.lookup[i] then return end
+local t=params:t(i) local c=t==params.tCONTROL or t==params.tTAPER
+local r=not c and params:get_range(i)
+local function get() if c then return params:get_raw(i) end return (params:get(i)-r[1])/(r[2]-r[1]) end
+noodles_xy=noodles_xy or {}
+local s=nil
+if d<1 then
+  s=noodles_xy[k]
+  if not s or s.i~=i or s.d~=d or math.abs(get()-s.w)>0.002 then s={i=i,d=d,b=get()} end
+  v=s.b+(v-s.b)*d
+end
+noodles_xy[k]=s
+if c then params:set_raw(i,v) else params:set(i,util.round(util.linlin(0,1,r[1],r[2],v))) end
+if s then s.w=get() end]]
+local xy_apply = load(XY_APPLY)
+
+-- the slots that have a parameter, for the window: its place in the list and its name
+local function xy_lines(out)
+  xy_load()
+  local hard = _norns.hw_on and _norns.hw_on()
+  for slot = 1, 6 do
+    local id = xy.ids[slot]
+    if id then
+      local index, name
+      if hard then
+        for i, p in ipairs(hw.list) do
+          if p.id == id then index, name = i, p.name end
+        end
+      else
+        index = params.lookup[id]
+        name = index and params.params[index].name
+      end
+      if name then
+        out[#out + 1] = table.concat({"X", slot, index, (tostring(name):gsub("[\t\r\n]", " "))}, "\t")
+        out[#out + 1] = table.concat({"A", slot, xy.amount[slot] or 100}, "\t")
+      end
+    end
+  end
+end
+
 local function write_list(out)
+  xy_lines(out)
   local f = io.open(_path.data .. "noodles_params.txt", "w")
   if not f then return end
   f:write(table.concat(out, "\n"), "\n")
@@ -543,10 +616,7 @@ _norns.knob_params = function(channel)
     end
   end
   for knob, name in pairs(names) do out[#out + 1] = table.concat({"N", knob, name}, "\t") end
-  local f = io.open(_path.data .. "noodles_params.txt", "w")
-  if not f then return end
-  f:write(table.concat(out, "\n"), "\n")
-  f:close()
+  write_list(out)
 end
 
 -- a knob in Noodles' own window (v: 0-16383): the MIDI the plugin's sends, coarse first
@@ -659,6 +729,54 @@ _norns.arc_midi = function(data)
     end
   end
   return false
+end
+
+-- index 0 takes the slot's parameter away
+_norns.xy_assign = function(slot, index)
+  xy_load()
+  if not xy.file then return end
+  local hard = _norns.hw_on and _norns.hw_on()
+  if hard then
+    xy.ids[slot] = hw.list[index] and hw.list[index].id
+  else
+    xy.ids[slot] = index > 0 and params:get_id(index) or nil
+  end
+  xy.amount[slot] = 100
+  xy_save(hard)
+  if hard then write_hw() else _norns.knob_params() end
+end
+
+-- how much the pad moves a slot's parameter, 0-100
+_norns.xy_amount = function(slot, amount)
+  xy_load()
+  if not xy.file or not xy.ids[slot] then return end
+  xy.amount[slot] = util.clamp(math.floor(amount), 0, 100)
+  -- a mod's controller shows it too, without waiting for the list
+  if _norns.xy_amount_moved then _norns.xy_amount_moved(slot, xy.amount[slot]) end
+  local hard = _norns.hw_on and _norns.hw_on()
+  xy_save(hard)
+  if hard then write_hw() else _norns.knob_params() end
+end
+
+-- the pad moved (0-1; nil: that way did not)
+_norns.xy = function(x, y)
+  xy_load()
+  local hard = _norns.hw_on and _norns.hw_on()
+  for slot = 1, 6 do
+    local v
+    if slot <= 3 then v = x else v = y end
+    local id = xy.ids[slot]
+    local d = (xy.amount[slot] or 100) / 100
+    if v and id then
+      if hard then
+        _norns.hw_knob(15 + slot, string.format(
+          'do local f=function(...) %s end f(%q,%.5f,%.2f,%d) end', XY_APPLY:gsub("\n", " "), id, v, d, slot))
+      else
+        xy_apply(id, v, d, slot)
+      end
+    end
+  end
+  if _menu.mode then _menu.redraw() end
 end
 
 -- index 0 takes the knob's parameter away

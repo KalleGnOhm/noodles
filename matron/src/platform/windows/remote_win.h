@@ -16,6 +16,8 @@ void remote_frame(const unsigned char *data, int stride);
 void remote_grid(int cols, int rows, const unsigned char *level, int intensity);
 // the virtual arc's rings (4 x 64 bytes); NULL: no arc
 void remote_arc(const unsigned char *level, int intensity);
+// a knob (0-15), X (16) or Y (17) moved by a mod's controller, 0-16383
+void remote_follow(int i, int value);
 
 #ifdef __cplusplus
 }

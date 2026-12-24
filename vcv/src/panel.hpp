@@ -27,7 +27,10 @@ struct NornsPanel : rack::widget::OpaqueWidget {
         const char *label;
     };
 
+    static const int CC_BUTTON = 100; // the module's own: not one of norns'
     bool inRack = false; // false: the picture in the module browser
+    bool has[4] = {};    // CC, grid, arc, XY are in the rack: their buttons are lit
+    int want = 0;        // and the one just pressed, for the widget to add or remove
     NornsView view = {};
     uint32_t frame = 0;
     bool running = false;
@@ -60,19 +63,22 @@ struct NornsPanel : rack::widget::OpaqueWidget {
 
     static const Spot *spots(int *n) {
         static const Spot s[] = {
-            // 4, 3 and 4 with HARD, centred on the panel. no MIC:
-            // the module has IN L and IN R
-            {SKIN_PAGE1 + 0, 11.60f, 14.00f, 11.20f, 7.60f, "MIX"},
-            {SKIN_PAGE1 + 1, 23.80f, 14.00f, 11.20f, 7.60f, "TAPE"},
-            {SKIN_PAGE1 + 2, 36.00f, 14.00f, 11.20f, 7.60f, "HOME"},
-            {SKIN_PAGE1 + 3, 48.20f, 14.00f, 11.20f, 7.60f, "PARAMS"},
-            {SKIN_GRID, 64.00f, 14.00f, 11.20f, 7.60f, "GRID"},
-            {SKIN_ARC, 76.20f, 14.00f, 11.20f, 7.60f, "ARC"},
-            {SKIN_KEYS, 88.40f, 14.00f, 11.20f, 7.60f, "KEYS"},
-            {SKIN_CROW, 104.20f, 14.00f, 11.20f, 7.60f, "CROW"},
-            {SKIN_MAIDEN, 116.40f, 14.00f, 11.20f, 7.60f, "MAIDEN"},
-            {SKIN_MANUAL, 128.60f, 14.00f, 11.20f, 7.60f, "MANUAL"},
-            {SKIN_HARD, 140.80f, 14.00f, 11.20f, 7.60f, "HARD"},
+            // 4, 5 and 4 with HARD, from the screen's left edge to VOLUME's right. CC stands in for$
+            // norns has MIC (the module has IN L and IN R), here after ARC. CC, GRID, ARC and XY put their
+            // module beside this one
+            {SKIN_PAGE1 + 0, 11.00f, 14.00f, 10.00f, 7.60f, "MIX"},
+            {SKIN_PAGE1 + 1, 21.50f, 14.00f, 10.00f, 7.60f, "TAPE"},
+            {SKIN_PAGE1 + 2, 32.00f, 14.00f, 10.00f, 7.60f, "HOME"},
+            {SKIN_PAGE1 + 3, 42.50f, 14.00f, 10.00f, 7.60f, "PARAMS"},
+            {CC_BUTTON, 76.20f, 14.00f, 10.00f, 7.60f, "CC"},
+            {SKIN_GRID, 55.20f, 14.00f, 10.00f, 7.60f, "GRID"},
+            {SKIN_ARC, 65.70f, 14.00f, 10.00f, 7.60f, "ARC"},
+            {SKIN_XY, 86.70f, 14.00f, 10.00f, 7.60f, "XY"},
+            {SKIN_KEYS, 97.20f, 14.00f, 10.00f, 7.60f, "KEYS"},
+            {SKIN_CROW, 109.90f, 14.00f, 10.00f, 7.60f, "CROW"},
+            {SKIN_MAIDEN, 120.40f, 14.00f, 10.00f, 7.60f, "MAIDEN"},
+            {SKIN_MANUAL, 130.90f, 14.00f, 10.00f, 7.60f, "MANUAL"},
+            {SKIN_HARD, 141.40f, 14.00f, 10.00f, 7.60f, "HARD"},
             {SKIN_K1 + 0, 11.25f, 27.00f, 10.50f, 10.50f, "K1"},
             {SKIN_E1 + 0, 29.00f, 27.00f, 14.00f, 14.00f, "E1"},
             // three columns spread evenly from the screen to where HARD ends
@@ -130,7 +136,9 @@ struct NornsPanel : rack::widget::OpaqueWidget {
         at = e.pos;
         turned = 0;
         held = s ? s->id : SKIN_NONE;
-        if (!running) {
+        if (held == CC_BUTTON || held == SKIN_GRID || held == SKIN_ARC || held == SKIN_XY) {
+            want = held; // done in the widget's step, not in the middle of the click
+        } else if (!running) {
             if (screen) view_launch();
         } else if (held >= SKIN_K1 && held <= SKIN_K3) {
             view_send(SN_KEY, held - SKIN_K1 + 1, 1);
@@ -206,8 +214,10 @@ struct NornsPanel : rack::widget::OpaqueWidget {
         const skin_state_t &s = view.state;
         if (id >= SKIN_PAGE1 && id <= SKIN_PAGE4) return s.page == id - SKIN_PAGE1 + 1;
         if (id == SKIN_MIC) return s.input != SKIN_INPUT_OFF;
-        if (id == SKIN_GRID) return s.grid_open;
-        if (id == SKIN_ARC) return s.arc_open;
+        if (id == CC_BUTTON) return has[0];
+        if (id == SKIN_GRID) return has[1];
+        if (id == SKIN_ARC) return has[2];
+        if (id == SKIN_XY) return has[3];
         if (id == SKIN_KEYS) return s.keys_open;
         if (id == SKIN_CROW) return s.crow_open;
         if (id == SKIN_MUTE) return s.out_muted;

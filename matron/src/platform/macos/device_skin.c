@@ -29,17 +29,25 @@ static const double mute_x = 884, mute_y = 520, mute_w = 58, mute_h = 34;
 static const double bezel_pad = 14;
 // HARD and SETUP end the top row, SETUP over the OUT fader. the plugin has no SETUP: HARD
 // ends its row
-#ifdef SKIN_NO_SETUP
+#if defined(SKIN_PLUGIN_XY)
+static const double hard_x = 878;
+#elif defined(SKIN_NO_SETUP)
 static const double hard_x = 872;
 #else
-static const double hard_x = 820;
+static const double hard_x = 828;
 #endif
-static const double setup_x = 884;
+static const double setup_x = 888;
 // Noodles' own button: the plugin's window is built without it
 #if defined(_WIN32) && !defined(SKIN_NO_SETUP)
 #define SETUP 1
 #else
 #define SETUP 0
+#endif
+// the XY button: Noodles' own window, and the plugin's
+#ifdef SKIN_PLUGIN_XY
+#define HAS_XY 1
+#else
+#define HAS_XY SETUP
 #endif
 
 // Noodles on Windows: the black look has keyboard keycaps and larger knobs
@@ -105,9 +113,15 @@ typedef struct {
 } button_t;
 static const button_t buttons[] = {
 #if SETUP
-    {76, "MIX"}, {140, "TAPE"}, {204, "HOME"}, {268, "PARAMS"}, // SKIN_PAGE1..4
-    {352, "MIC"}, {416, "GRID"}, {480, "ARC"}, {544, "KEYS"}, {608, "CROW"}, // SKIN_MIC..CROW
-    {692, "MAIDEN"}, {756, "MANUAL"}, // SKIN_MAIDEN, MANUAL
+    {76, "MIX"}, {136, "TAPE"}, {196, "HOME"}, {256, "PARAMS"}, // SKIN_PAGE1..4
+    {332, "MIC"}, {392, "GRID"}, {452, "ARC"}, {572, "KEYS"}, {632, "CROW"}, // SKIN_MIC..CROW (XY after ARC)
+    {708, "MAIDEN"}, {768, "MANUAL"}, // SKIN_MAIDEN, MANUAL
+#elif defined(SKIN_PLUGIN_XY)
+    // the DAW plugin's window with its XY panel: 4, 5 and 3 with HARD, 64 wide, 22 between
+    // the groups
+    {76, "MIX"}, {146, "TAPE"}, {216, "HOME"}, {286, "PARAMS"}, // SKIN_PAGE1..4
+    {-1000, "MIC"}, {372, "GRID"}, {442, "ARC"}, {582, "KEYS"}, {652, "CROW"}, // XY after ARC
+    {738, "MAIDEN"}, {808, "MANUAL"}, // SKIN_MAIDEN, MANUAL
 #elif defined(SKIN_NO_SETUP)
     // the DAW plugin: 4, 3 and 4 with HARD, 70 wide, 24 between the groups. the track feeds
     // norns, so no MIC (put where it is neither seen nor hit)
@@ -126,7 +140,14 @@ static const button_t buttons[] = {
 #endif
 };
 #define NBUTTONS ((int)(sizeof buttons / sizeof buttons[0]))
-static const double button_y = 70, button_w = SETUP ? 58 : CAPS ? 70 : 63, button_h = 40;
+static const double button_y = 70, button_w = SETUP ? 54 : HAS_XY ? 64 : CAPS ? 70 : 63, button_h = 40;
+
+// the classic look has no XY button: KEYS and CROW close up
+static double button_x(int i) {
+    const int id = SKIN_PAGE1 + i;
+    if (HAS_XY && !FLAT && (id == SKIN_KEYS || id == SKIN_CROW)) return buttons[i].x - (SETUP ? 60 : 70);
+    return buttons[i].x;
+}
 
 // the knobs are endless encoders: no pointer, only the knurl moves. one detent turns it by
 // a third of the knurl spacing, so it always visibly moves the right way
@@ -139,6 +160,17 @@ static const double button_y = 70, button_w = SETUP ? 58 : CAPS ? 70 : 63, butto
 #define COMPACT_ZOOM 1.6
 
 static int compact = 0;
+
+#ifdef SKIN_PLUGIN_XY
+static const double xy_x = 512; // between ARC and KEYS
+#else
+static const double xy_x = 512; // between ARC and KEYS
+#endif
+static int xy_lit = 0;
+
+void skin_set_xy(int open) {
+    xy_lit = open != 0;
+}
 
 void skin_set_compact(int on) {
     compact = on != 0;
@@ -206,7 +238,7 @@ int skin_hit(const skin_geom_t *g, double x, double y) {
     }
     pt_t p = to_units(g, x, y);
     for (int i = 0; i < NBUTTONS; i++) {
-        if (p.x >= buttons[i].x - 3 && p.x <= buttons[i].x + button_w + 3 && p.y >= button_y - 3 &&
+        if (p.x >= button_x(i) - 3 && p.x <= button_x(i) + button_w + 3 && p.y >= button_y - 3 &&
             p.y <= button_y + button_h + 3) {
             return SKIN_PAGE1 + i;
         }
@@ -232,6 +264,11 @@ int skin_hit(const skin_geom_t *g, double x, double y) {
 #if CAPS
     if (FLAT && p.x >= hard_x - 3 && p.x <= hard_x + button_w + 3 && p.y >= button_y - 3 && p.y <= button_y + button_h + 3) {
         return SKIN_HARD;
+    }
+#endif
+#if defined(SKIN_PLUGIN_XY) || SETUP
+    if (p.x >= xy_x - 3 && p.x <= xy_x + button_w + 3 && p.y >= button_y - 3 && p.y <= button_y + button_h + 3) {
+        return SKIN_XY;
     }
 #endif
 #if SETUP
@@ -793,7 +830,7 @@ static void draw_button(cairo_t *cr, int i, const skin_state_t *st) {
               (id == SKIN_ARC && st->arc_open) || (id == SKIN_KEYS && st->keys_open) ||
               (id == SKIN_CROW && st->crow_open) ||
               (id == SKIN_MIC && st->input != SKIN_INPUT_OFF);
-    double x = b->x, y = button_y, dy = down ? 1.2 : 0;
+    double x = button_x(i), y = button_y, dy = down ? 1.2 : 0;
 
     if (FLAT) {
         dy = CAPS ? (down ? 0.5 : -2.5) : 0; // the legend sits on the cap's top
@@ -1103,6 +1140,19 @@ void skin_draw_controls(cairo_t *cr, const skin_geom_t *g, const skin_state_t *s
         }
     }
     draw_fader(cr, st);
+    if (HAS_XY && CAPS && FLAT) {
+        int xy_down = st->button_down == SKIN_XY;
+        keycap(cr, xy_x, button_y, button_w, button_h, 7, xy_down, st->hover == SKIN_XY, xy_lit);
+        cairo_select_font_face(cr, "Helvetica Neue", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
+        cairo_set_font_size(cr, 12);
+        cairo_text_extents_t xe;
+        cairo_text_extents(cr, "XY", &xe);
+        cairo_move_to(cr, xy_x + (button_w - xe.width) / 2 - xe.x_bearing,
+                      button_y + button_h / 2 - (xy_down ? -0.5 : 2.5) - xe.height / 2 - xe.y_bearing);
+        if (xy_lit) flat_rgb(cr, FLAT_BG, 1);
+        else flat_rgb(cr, FLAT_SOFT, 1);
+        cairo_show_text(cr, "XY");
+    }
     if (SETUP && CAPS && FLAT) {
         int down = st->button_down == SKIN_SETUP;
         keycap(cr, setup_x, button_y, button_w, button_h, 7, down, st->hover == SKIN_SETUP, 0);

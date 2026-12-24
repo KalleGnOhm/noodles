@@ -32,6 +32,9 @@
 #include "vkeys_skin.h"
 #include "vpanes.h"
 #include "hw_norns.h"
+#include "skin_theme.h"
+#include "../../../../windows/vst3/drop_sample.h"
+#include "../../../../windows/vst3/knob_menu.h"
 
 namespace {
 
@@ -139,6 +142,7 @@ varc_geom_t arc_geom;
 double arc_turns[VARC_RINGS], arc_acc[VARC_RINGS], arc_last;
 int arc_pushed, arc_drag = -1;
 bool arc_rack; // the Rack module wants the arc
+bool arc_plugin; // the DAW plugin's window does
 
 void arc_redraw(void) {
     SDL_AtomicSet(&arc_pending, 0);
@@ -202,7 +206,7 @@ void arc_close(void) {
     if (arc) for (int n = 0; n < VARC_RINGS; n++) arc_push(n, 0);
     if (arc_drag >= 0) SDL_CaptureMouse(SDL_FALSE);
     arc_drag = -1;
-    if (!arc_rack) arc_unplug();
+    if (!arc_rack && !arc_plugin) arc_unplug();
     pane_close(&arc_pane);
 }
 
@@ -530,6 +534,226 @@ void crow_button(const SDL_MouseButtonEvent &b) {
     }
 }
 
+//--- the X/Y pad: each way turns up to three of the script's parameters (lua/core/menu.lua)
+
+pane xy_pane;
+const int XY_W = 420, XY_H = 560, XY_PAD = 380, XY_EDGE = 20;
+const int XY_DOT = 11, XY_RUN = XY_PAD - 2 * XY_DOT; // the dot stays inside the pad
+const int XY_SLOT_Y = 440, XY_SLOT_H = 32, XY_SLOT_W = 186;
+double xy_at[2] = {0.5, 0.5}; // 0-1, x from the left, y from the bottom
+double xy_sent[2] = {0.5, 0.5};
+bool xy_drag;
+int xy_slot = -1;           // whose amount is being dragged
+double xy_from, xy_amount;  // where the drag began, and the amount now
+int xy_told;                // what norns has heard of it,
+Uint32 xy_told_at;          // and when
+Uint32 xy_sent_at;
+sn_params xy_params;
+uint64_t xy_read_at = ~0ull;
+
+void xy_lua(const char *line) {
+    union event_data *ev = event_data_new(EVENT_EXEC_CODE_LINE);
+    ev->exec_code_line.line = strdup(line);
+    event_post(ev);
+}
+
+// where the pad is inside the window: the drawing is scaled to fit and centred
+double xy_scale(double *ox) {
+    int w = 0, h = 0;
+    SDL_GetWindowSize(xy_pane.win, &w, &h);
+    const double s = w / (double)XY_W < h / (double)XY_H ? w / (double)XY_W : h / (double)XY_H;
+    *ox = (w - XY_W * s) / 2;
+    return s;
+}
+
+void xy_text(cairo_t *cr, double x, double y, double w, const char *text, double size) {
+    cairo_save(cr);
+    cairo_rectangle(cr, x, y - size - 2, w, size + 8);
+    cairo_clip(cr);
+    cairo_set_font_size(cr, size);
+    cairo_text_extents_t te;
+    cairo_text_extents(cr, text, &te);
+    cairo_move_to(cr, te.width < w ? x + (w - te.width) / 2 - te.x_bearing : x, y);
+    cairo_show_text(cr, text);
+    cairo_restore(cr);
+}
+
+void xy_redraw(void) {
+    cairo_t *cr = pane_begin(&xy_pane);
+    if (!cr) return;
+    double ox;
+    const double s = xy_scale(&ox);
+    flat_rgb(cr, FLAT_BG, 1);
+    cairo_paint(cr);
+    cairo_translate(cr, ox, 0);
+    cairo_scale(cr, s, s);
+    cairo_select_font_face(cr, "Helvetica Neue", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
+
+    flat_rgb(cr, FLAT_FACE, 1);
+    cairo_rectangle(cr, XY_EDGE, XY_EDGE, XY_PAD, XY_PAD);
+    cairo_fill(cr);
+    const double x = XY_EDGE + XY_DOT + xy_at[0] * XY_RUN, y = XY_EDGE + XY_DOT + (1 - xy_at[1]) * XY_RUN;
+    cairo_set_source_rgb(cr, 1.0, 0.69, 0.25);
+    cairo_arc(cr, x, y, XY_DOT, 0, 2 * M_PI);
+    cairo_fill(cr);
+
+    for (int axis = 0; axis < 2; axis++) {
+        const double left = XY_EDGE + axis * (XY_PAD - XY_SLOT_W);
+        flat_rgb(cr, FLAT_SOFT, 1);
+        xy_text(cr, left, XY_SLOT_Y - 12, XY_SLOT_W, axis ? "Y" : "X", 13);
+        for (int n = 0; n < 3; n++) {
+            const int slot = axis * 3 + n, top = XY_SLOT_Y + n * (XY_SLOT_H + 4);
+            flat_rgb(cr, FLAT_FACE, 1);
+            cairo_rectangle(cr, left, top, XY_SLOT_W, XY_SLOT_H);
+            cairo_fill(cr);
+            const bool has = !xy_params.xy[slot].empty();
+            // the amount: a bar from the middle, the whole slot at 100
+            const double amount = slot == xy_slot ? xy_amount : xy_params.xy_amount[slot];
+            const double bar = has ? XY_SLOT_W * amount / 100 : 0;
+            char percent[8];
+            snprintf(percent, sizeof(percent), "%d%%", (int)lrint(amount));
+            const char *label = slot == xy_slot ? percent : has ? xy_params.xy[slot].c_str() : "click to assign";
+            flat_rgb(cr, has ? FLAT_TEXT : FLAT_DIM, 1);
+            xy_text(cr, left + 6, top + 21, XY_SLOT_W - 12, label, 13);
+            if (bar > 0) { // dark letters on the lit part
+                cairo_save(cr);
+                cairo_rectangle(cr, left + (XY_SLOT_W - bar) / 2, top, bar, XY_SLOT_H);
+                cairo_clip(cr);
+                flat_rgb(cr, FLAT_ACCENT, 1);
+                cairo_paint(cr);
+                flat_rgb(cr, FLAT_BG, 1);
+                xy_text(cr, left + 6, top + 21, XY_SLOT_W - 12, label, 13);
+                cairo_restore(cr);
+            }
+        }
+    }
+    pane_end(&xy_pane, cr);
+}
+
+// the slot names follow norns
+void xy_follow(void) {
+    if (!xy_pane.win) return;
+    const std::wstring home = sn_home();
+    const uint64_t at = sn_params::written(home);
+    if (at == xy_read_at) return;
+    if (at && !xy_params.read(home)) return;
+    xy_read_at = at;
+    xy_redraw();
+}
+
+// only the way that moved is sent: the other's parameters stay as they are
+void xy_send(bool now) {
+    if (!now && SDL_GetTicks() - xy_sent_at < 15) return;
+    char x[16] = "nil", y[16] = "nil", line[64];
+    if (xy_at[0] != xy_sent[0]) snprintf(x, sizeof(x), "%.5f", xy_at[0]);
+    if (xy_at[1] != xy_sent[1]) snprintf(y, sizeof(y), "%.5f", xy_at[1]);
+    if (xy_at[0] == xy_sent[0] && xy_at[1] == xy_sent[1]) return;
+    xy_sent[0] = xy_at[0];
+    xy_sent[1] = xy_at[1];
+    xy_sent_at = SDL_GetTicks();
+    snprintf(line, sizeof(line), "_norns.xy(%s, %s)", x, y);
+    xy_lua(line);
+}
+
+void xy_move(int mx, int my) {
+    double ox;
+    const double s = xy_scale(&ox);
+    double x = ((mx - ox) / s - XY_EDGE - XY_DOT) / XY_RUN, y = 1 - (my / s - XY_EDGE - XY_DOT) / XY_RUN;
+    xy_at[0] = x < 0 ? 0 : x > 1 ? 1 : x;
+    xy_at[1] = y < 0 ? 0 : y > 1 ? 1 : y;
+    xy_send(false);
+    xy_redraw();
+}
+
+void xy_menu(int slot) {
+    SDL_SysWMinfo info;
+    SDL_VERSION(&info.version);
+    if (!SDL_GetWindowWMInfo(xy_pane.win, &info)) return;
+    const std::wstring home = sn_home();
+    const uint64_t before = sn_params::written(home);
+    xy_lua("_norns.knob_params()");
+    for (int i = 0; i < 50 && sn_params::written(home) == before; i++) Sleep(10);
+    Sleep(10); // all of it
+    sn_params p;
+    p.read(home);
+    // the knob menu, with this slot in the place of knob 1
+    p.knob[0] = p.xy[slot];
+    for (sn_param &q : p.list) q.knob = q.index == p.xy_index[slot] ? 1 : 0;
+    wchar_t head[32];
+    swprintf(head, 32, L"%c, slot %d", slot < 3 ? L'X' : L'Y', slot % 3 + 1);
+    const int picked = sn_knob_menu(info.info.win.window, 0, p, true, head);
+    if (picked < 0) return;
+    char line[64];
+    snprintf(line, sizeof(line), "_norns.xy_assign(%d, %d)", slot + 1, picked);
+    xy_lua(line);
+}
+
+void xy_button(const SDL_MouseButtonEvent &b) {
+    double ox;
+    const double s = xy_scale(&ox);
+    const double u = (b.x - ox) / s, v = b.y / s;
+    if (b.type == SDL_MOUSEBUTTONUP) {
+        if (xy_slot >= 0 && b.button == SDL_BUTTON_LEFT) {
+            char line[64];
+            snprintf(line, sizeof(line), "_norns.xy_amount(%d, %d)", xy_slot + 1, (int)lrint(xy_amount));
+            xy_lua(line);
+            xy_params.xy_amount[xy_slot] = (int)lrint(xy_amount);
+            xy_slot = -1;
+            SDL_CaptureMouse(SDL_FALSE);
+            xy_redraw();
+        }
+        if (xy_drag && b.button == SDL_BUTTON_LEFT) {
+            xy_drag = false;
+            SDL_CaptureMouse(SDL_FALSE);
+            xy_send(true);
+        }
+        return;
+    }
+    if (v >= XY_SLOT_Y) {
+        const int n = (int)((v - XY_SLOT_Y) / (XY_SLOT_H + 4));
+        const int axis = u < XY_W / 2 ? 0 : 1;
+        if (n < 0 || n >= 3 || u < XY_EDGE || u > XY_EDGE + XY_PAD) return;
+        const int slot = axis * 3 + n;
+        // right: which parameter. left: drag its amount, double click for all of it
+        if (b.button == SDL_BUTTON_RIGHT || xy_params.xy[slot].empty()) {
+            xy_menu(slot);
+        } else if (b.button == SDL_BUTTON_LEFT) {
+            xy_slot = slot;
+            xy_amount = b.clicks >= 2 ? 100 : xy_params.xy_amount[slot];
+            xy_from = u - v;
+            xy_told = -1;
+            SDL_CaptureMouse(SDL_TRUE);
+            xy_redraw();
+        }
+    } else if (b.button == SDL_BUTTON_LEFT && v <= XY_EDGE * 2 + XY_PAD) {
+        if (b.clicks >= 2) { // double click: the middle
+            xy_at[0] = xy_at[1] = 0.5;
+            xy_send(true);
+            xy_redraw();
+            return;
+        }
+        xy_drag = true;
+        SDL_CaptureMouse(SDL_TRUE);
+        xy_move(b.x, b.y);
+    }
+}
+
+void xy_close(void) {
+    if (xy_drag || xy_slot >= 0) SDL_CaptureMouse(SDL_FALSE);
+    xy_drag = false;
+    xy_slot = -1;
+    pane_close(&xy_pane);
+    skin_set_xy(0);
+}
+
+void xy_open(SDL_Window *main_window, double scale) {
+    if (!pane_open(&xy_pane, "Noodles XY", XY_W, XY_H, main_window, scale, LEFT)) return;
+    skin_set_xy(1);
+    xy_read_at = ~0ull;
+    xy_follow();
+    xy_redraw();
+}
+
 //--- events
 
 Uint32 id_of(const pane &p) {
@@ -565,13 +789,22 @@ void vpanes_toggle(int button, SDL_Window *main_window, double scale) {
     } else if (button == SKIN_CROW) {
         if (crow) crow_close();
         else crow_open(main_window, scale);
+    } else if (button == SKIN_XY) {
+        if (xy_pane.win) xy_close();
+        else xy_open(main_window, scale);
     }
 }
 
 void vpanes_arc_rack(bool wanted) {
     arc_rack = wanted;
     if (wanted) arc_plug();
-    else if (!arc_pane.win) arc_unplug();
+    else if (!arc_pane.win && !arc_plugin) arc_unplug();
+}
+
+void vpanes_arc_plugin(void) {
+    if (arc_plugin && arc) return; // asked again
+    arc_plugin = true;
+    arc_plug();
 }
 
 void vpanes_arc_turn(int ring, int ticks) {
@@ -586,6 +819,27 @@ void vpanes_redraw(void) {
     arc_redraw();
     keys_redraw();
     crow_redraw();
+    xy_redraw();
+}
+
+void vpanes_xy_follow(int axis, double v) {
+    if (axis < 0 || axis > 1) return;
+    xy_at[axis] = xy_sent[axis] = v;
+    if (xy_pane.win) xy_redraw();
+}
+
+void vpanes_xy_amount(int slot, int percent) {
+    if (slot < 0 || slot > 5 || slot == xy_slot) return;
+    xy_params.xy_amount[slot] = percent;
+    if (xy_pane.win) xy_redraw();
+}
+
+bool vpanes_xy_open(void) {
+    return xy_pane.win != NULL;
+}
+
+void vpanes_names(void) {
+    xy_follow();
 }
 
 void vpanes_lit(skin_state_t *skin) {
@@ -602,6 +856,36 @@ bool vpanes_handle(const SDL_Event &ev) {
     }
     Uint32 id = window_of(ev);
     if (!id) return false;
+    if (id == id_of(xy_pane)) {
+        if (ev.type == SDL_WINDOWEVENT) {
+            if (ev.window.event == SDL_WINDOWEVENT_CLOSE) xy_close();
+            else xy_redraw();
+        } else if (ev.type == SDL_MOUSEBUTTONDOWN || ev.type == SDL_MOUSEBUTTONUP) {
+            xy_button(ev.button);
+        } else if (ev.type == SDL_MOUSEMOTION) {
+            if (xy_drag) xy_move(ev.motion.x, ev.motion.y);
+            if (xy_slot >= 0) { // right and up: more
+                double ox;
+                const double s = xy_scale(&ox), at = (ev.motion.x - ox) / s - ev.motion.y / s;
+                xy_amount += (at - xy_from) * 100 / XY_SLOT_W;
+                xy_amount = xy_amount < 0 ? 0 : xy_amount > 100 ? 100 : xy_amount;
+                xy_from = at;
+                // heard while it is dragged, some 20 times a second
+                const int now = (int)lrint(xy_amount);
+                if (now != xy_told && SDL_GetTicks() - xy_told_at >= 50) {
+                    char line[64];
+                    snprintf(line, sizeof(line), "_norns.xy_amount(%d, %d)", xy_slot + 1, now);
+                    xy_lua(line);
+                    xy_told = now;
+                    xy_told_at = SDL_GetTicks();
+                }
+                xy_redraw();
+            }
+        } else {
+            return false;
+        }
+        return true;
+    }
     bool a = id == id_of(arc_pane), k = id == id_of(keys_pane), c = id == id_of(crow_pane);
     if (!a && !k && !c) return false;
     if (ev.type == SDL_WINDOWEVENT) {
